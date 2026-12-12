@@ -1,0 +1,32 @@
+ - name: Настройка сервера, ssh, k3s + argoCD
+   hosts: servers
+   gather_facts: true # сбор данных о хостах для установки перед запуском
+   vars:
+     ssh_pub_key_content: "{{ lookup('file', ssh_pub_key_path)}}" #подгружем содержимое файла
+   
+   tasks:
+    - name: Настройка sudo и SSH ключей
+      ansible.builtin.import_tasks: tasks/users_sudo.yml #подгружаем файл с процессом настройки
+      tags: ["base", "users"] #настраиваем тег для задачи, чтобы можно было менять список задач для выполнения(--tags base)
+    
+    - name: Настройка ufw
+      ansible.builtin.import_tasks: tasks/firewall.yml
+      tags: ["base", "firewall"]
+
+    - name: Найстройка безопасности и ssh
+      ansible.builtin.import_tasks: tasks/security.yml
+      tags: ["base", "secutity"]
+
+    - name: Настройка k3s
+      ansible.builtin.include_role:
+          name: k3s_master # подключаем роль установки мастер-ноды k3s
+      when: k3s_master | bool # только если в переменных включён флаг k3s_master
+      tags: ["k3s"]
+
+    - name: Настройка ArgoCD
+      ansible.builtin.include_role:
+          name: argoCD 
+      when: 
+       - k3s_master | bool
+       - install_argocd | bool
+      tags: ["k3s", "argocd"]
