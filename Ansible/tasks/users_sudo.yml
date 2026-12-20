@@ -1,0 +1,45 @@
+---
+- name: Создать пользователя администратора {{ admin_user }}
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: sudo
+    password: "{{ admin_password_hash }}"
+    update_password: on_create
+    append: true
+    create_home: true
+  become: true # повышение привелегий
+
+- name: Установить sudo
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true # apt update и др
+  become: true
+
+- name: Настройка sudo
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/90-{{ admin_user }}"
+    content: |
+      Defaults:{{ admin_user }} timestamp_timeout=5
+      {{ admin_user }} ALL=(ALL:ALL) ALL
+    mode: "0440" # права только на чтение для владельца и группы
+    owner: root
+    group: root
+    validate: "visudo -cf %s" # проверяем на ошибки синтаксиса и отменяем изменения если что-то не так
+  become: true
+
+- name: Добавление ssh ключа пользователю {{ admin_user }}
+  ansible.posix.authorized_key:
+    user: "{{ admin_user }}"
+    key: ssh_pub_key_content
+    state: present
+    exclusive: true # затираем посторонние ключи.
+  become: true
+
+- name: Проверка роботоспособности ssh ключа
+  ansible.builtin.ping:
+  remote_user: "{{ admin_user }}"
+  become: false
+  vars:
+    ansible_private_key_file: "{{ ssh_priv_key_path }}"
+  register: ssh_auth_check
