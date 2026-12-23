@@ -1,40 +1,44 @@
 ---
-- name: Настройка сервера, ssh, k3s + argoCD
+- name: 0.Проверка первичной настройки
   hosts: servers
-  gather_facts: true # сбор данных о хостах для установки перед запуском
+  gather_facts: false # Пользователь на этом этапе может отсутствовать, изза чего билд падает, а нам такого не нада.
   vars:
-    ssh_pub_key_content: "{{ lookup('file', ssh_pub_key_path)}}" # подгружем содержимое файла
+    ansible_user: "{{ admin_user }}"
+    ansible_ssh_private_key_file: "{{ ssh_priv_key_path }}"
+    ansible_ssh_common_args: "-o StrictHostKeyChecking=accept-new" # проверка рукопожатия с сервером(отключаем)
+  tasks:
+    - name: Пробуем подключение по ssh через {{ admin_user }}
+      ansible.builtin.ping:
+      register: user_ping
+      ignore_unreachable: true # не роняем плейбук при ошибке подключения(UNREACHABLE)
 
+    - name: Помечаем хост как настроенный если проверка прошла
+      ansible.builtin.add_host:
+        name: "{{ inventory_hostname }}"
+        groups: configured_hosts
+      when: user_ping is succeeded
+
+- name: 1.Настройка первичных пользователей
+  hosts: servers:!configured_hosts
+  remote_user: root
+  gather_facts: false
+  
   tasks:
     - name: Настройка sudo и пользователей
       ansible.builtin.import_tasks: tasks/users_sudo.yml # подгружаем файл с процессом настройки
       tags: ["base", "users"] # настраиваем тег для задачи, чтобы можно было менять список задач для выполнения(--tags base)
 
-    - name: Найстройка безопасности ssh
+- name: 2. Настройка сервера, ssh, k3s + argoCD
+  hosts: servers
+  remote_user: "{{ admin_user }}"
+  gather_facts: true # сбор данных о хостах для установки перед запуском
+  vars:
+    ssh_pub_key_content: "{{ lookup('file', ssh_pub_key_path) }}" # подгружем содержимое файла
+
+  tasks:
+    - name: Настройка безопасности ssh
       ansible.builtin.import_tasks: tasks/security.yml
-      tags: ["base", "secutity"]
-
-    - name: Настройка ufw
-      ansible.builtin.import_tasks: tasks/firewall.yml
-      tags: ["base", "firewall"]
-
-    - name: Настройка k3s
-      ansible.builtin.include_role:
-        name: k3s_master # подключаем роль установки мастер-ноды k3s
-      when: k3s_master | bool # только если в переменных включён флаг k3s_master
-      tags: ["k3s"]
-
-    - name: Настройка ArgoCD
-      ansible.builtin.include_role:
-        name: argoCD
-      when:
-        - k3s_master | bool
-        - install_argocd | bool
-      tags: ["k3s", "argocd"]
-
-    - name: Найстройка безопасности ssh
-      ansible.builtin.import_tasks: tasks/security.yml
-      tags: ["base", "secutity"]
+      tags: ["base", "security"]
 
     - name: Настройка ufw
       ansible.builtin.import_tasks: tasks/firewall.yml

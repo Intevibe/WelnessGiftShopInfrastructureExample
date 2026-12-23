@@ -9,9 +9,9 @@ ssh_pub_key_path: "~/.ssh/id_ed25519.pub" # путь к ключу которы�
 ssh_priv_key_path: "~/.ssh/id_ed25519" # путь ssh ключу, который будет использован для проверки
 
 #настройки фаерводла (пример)
-sh_port: 22
+ssh_port: 22
 base_tcp_ports:
-  - { { ssh_port: !!null "" }: !!null "" }
+  - {{ ssh_port }}
   - 80
   - 443
 
