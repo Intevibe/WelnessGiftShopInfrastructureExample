@@ -35,7 +35,8 @@
   become: true
   vars:
     ansible_user: "{{ admin_user }}"
-    ssh_pub_key_content: "{{ lookup('file', ssh_pub_key_path) }}" # подгружем содержимое файла
+    ansible_ssh_private_key_file: "{{ ssh_priv_key_path }}"
+    ansible_ssh_common_args: "-o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o StrictHostKeyChecking=accept-new"
 
   tasks:
     - name: Настройка безопасности ssh
@@ -61,7 +62,9 @@
       tags: ["k3s", "argocd"]
 
   handlers:
-    - name: Restart sshd
-      ansible.builtin.systemd:
+    - name: Reload sshd
+      ansible.builtin.systemd_service:
         name: ssh
-        state: restarted
+        state: reloaded
+      async: 15
+      poll: 1

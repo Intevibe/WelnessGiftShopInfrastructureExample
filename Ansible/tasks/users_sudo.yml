@@ -4,6 +4,7 @@
     name: "{{ admin_user }}"
     groups: sudo
     password: "{{ admin_password_hash }}"
+    shell: /bin/bash
     update_password: on_create
     append: true
     create_home: true
@@ -19,7 +20,7 @@
     dest: "/etc/sudoers.d/90-{{ admin_user }}"
     content: |
       Defaults:{{ admin_user }} timestamp_timeout=5
-      {{ admin_user }} ALL=(ALL:ALL) ALL
+      {{ admin_user }} ALL=(ALL:ALL) NOPASSWD: ALL
     mode: "0440" # права только на чтение для владельца и группы
     owner: root
     group: root

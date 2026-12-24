@@ -16,7 +16,7 @@
     group: root
     mode: "0600"
     validate: "/usr/sbin/sshd -t -f %s"
-  notify: Restart sshd
+  notify: Reload sshd
 
 # unattended-upgrades настройка
 - name: Устанавливаем unattended-upgrades
@@ -64,7 +64,7 @@
   block:
     - name: Обновить jail.local
       ansible.builtin.template:
-        src: templates/jail.local.j2
+        src: templates/fail2ban/jail.local.j2
         dest: /etc/fail2ban/jail.local
         mode: "0644"
         backup: true
