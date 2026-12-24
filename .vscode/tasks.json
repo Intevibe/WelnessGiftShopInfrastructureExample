@@ -1,0 +1,32 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Ansible: lint текущего файла (--fix)",
+      "type": "shell",
+      "command": "ansible-lint --fix \"${file}\"",
+      "options": {
+        "cwd": "${workspaceFolder}/Ansible"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ansible: lint всего проекта (--fix)",
+      "type": "shell",
+      "command": "ansible-lint --fix",
+      "options": {
+        "cwd": "${workspaceFolder}/Ansible"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Ansible: syntax-check main_site.yml",
+      "type": "shell",
+      "command": "ansible-playbook --syntax-check -i inventory.ini.example main_site.yml",
+      "options": {
+        "cwd": "${workspaceFolder}/Ansible"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

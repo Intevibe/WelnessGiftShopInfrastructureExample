@@ -16,13 +16,14 @@
       ansible.builtin.add_host:
         name: "{{ inventory_hostname }}"
         groups: configured_hosts
-      when: user_ping is succeeded
+      when: user_ping is succeeded and (user_ping.ping | default('')) == 'pong'
 
 - name: 1.Настройка первичных пользователей
   hosts: servers:!configured_hosts
   remote_user: root
-  gather_facts: false
-  
+  gather_facts: false # пользователь на этом этапе может отсутствовать
+  vars:
+    ssh_pub_key_content: "{{ lookup('file', ssh_pub_key_path) }}"
   tasks:
     - name: Настройка sudo и пользователей
       ansible.builtin.import_tasks: tasks/users_sudo.yml # подгружаем файл с процессом настройки
@@ -30,9 +31,10 @@
 
 - name: 2. Настройка сервера, ssh, k3s + argoCD
   hosts: servers
-  remote_user: "{{ admin_user }}"
   gather_facts: true # сбор данных о хостах для установки перед запуском
+  become: true
   vars:
+    ansible_user: "{{ admin_user }}"
     ssh_pub_key_content: "{{ lookup('file', ssh_pub_key_path) }}" # подгружем содержимое файла
 
   tasks:
@@ -52,8 +54,14 @@
 
     - name: Настройка ArgoCD
       ansible.builtin.include_role:
-        name: argoCD
+        name: argocd
       when:
         - k3s_master | bool
         - install_argocd | bool
       tags: ["k3s", "argocd"]
+
+  handlers:
+    - name: Restart sshd
+      ansible.builtin.systemd:
+        name: ssh
+        state: restarted

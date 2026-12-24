@@ -7,14 +7,12 @@
     update_password: on_create
     append: true
     create_home: true
-  become: true # повышение привелегий
 
 - name: Установить sudo
   ansible.builtin.apt:
     name: sudo
     state: present
     update_cache: true # apt update и др
-  become: true
 
 - name: Настройка sudo
   ansible.builtin.copy:
@@ -26,15 +24,13 @@
     owner: root
     group: root
     validate: "visudo -cf %s" # проверяем на ошибки синтаксиса и отменяем изменения если что-то не так
-  become: true
 
 - name: Добавление ssh ключа пользователю {{ admin_user }}
   ansible.posix.authorized_key:
     user: "{{ admin_user }}"
-    key: ssh_pub_key_content
+    key: "{{ ssh_pub_key_content }}"
     state: present
     exclusive: true # затираем посторонние ключи.
-  become: true
 
 - name: Проверка роботоспособности ssh ключа
   ansible.builtin.ping:

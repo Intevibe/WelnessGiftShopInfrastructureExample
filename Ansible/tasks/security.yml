@@ -1,1 +1,100 @@
-# TODO: всё бл ту ду
+---
+# ssh настройка
+- name: Проверяем наличие sshd dropin
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Заливаем sshd конфиг
+  ansible.builtin.template:
+    src: templates/sshd/10-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "/usr/sbin/sshd -t -f %s"
+  notify: Restart sshd
+
+# unattended-upgrades настройка
+- name: Устанавливаем unattended-upgrades
+  ansible.builtin.apt:
+    name:
+      - unattended-upgrades
+    state: present
+    update_cache: true
+
+- name: Включаем периодические обновления apt
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Конфигурируем unattended-upgrades
+  ansible.builtin.template:
+    src: templates/apt/51unattended-upgrades.j2
+    dest: /etc/apt/apt.conf.d/51unattended-upgrades-custom
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Проверяем запуск  systemd таймеров
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+
+# F2B настройка
+- name: Установить fail2ban
+  ansible.builtin.apt:
+    name: fail2ban
+    state: present
+    update_cache: true
+
+- name: Применить и проверить конфиг
+  block:
+    - name: Обновить jail.local
+      ansible.builtin.template:
+        src: templates/jail.local.j2
+        dest: /etc/fail2ban/jail.local
+        mode: "0644"
+        backup: true
+      register: tpl
+
+    - name: Проверить синтаксис
+      ansible.builtin.command: fail2ban-client -t
+      changed_when: false
+
+  rescue:
+    - name: Вернуть бэкап при ошибке
+      ansible.builtin.copy:
+        src: "{{ tpl.backup_file }}"
+        dest: /etc/fail2ban/jail.local
+        remote_src: true
+        mode: "0644"
+      when: tpl.backup_file is defined
+
+    - name: Удалить сломанный файл, если бэкапа не было
+      ansible.builtin.file:
+        path: /etc/fail2ban/jail.local
+        state: absent
+      when: tpl.backup_file is not defined
+
+    - name: Остановить выполнение с ошибкой
+      ansible.builtin.fail:
+        msg: "Ошибка в конфиге fail2ban, выполнен откат."
+
+- name: Запустить или перезапустить fail2ban
+  ansible.builtin.systemd:
+    name: fail2ban
+    enabled: true
+    state: "{{ 'restarted' if tpl.changed else 'started' }}"

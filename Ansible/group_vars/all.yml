@@ -11,7 +11,7 @@ ssh_priv_key_path: "~/.ssh/id_ed25519" # путь ssh ключу, который
 #настройки фаерводла (пример)
 ssh_port: 22
 base_tcp_ports:
-  - {{ ssh_port }}
+  - "{{ ssh_port }}"
   - 80
   - 443
 
@@ -22,3 +22,29 @@ k3s_master: true # Сделать ноду мастер-нодой при уст
 install_argocd: true # устанавливать ли arhgoCD
 
 disable_ssh_password_auth: true # Выключить вход по паролю ssh при настройке
+
+# настройки шаблона sshd
+sshd_config:
+  permit_root_login: "no"
+  kbd_interactive_authentication: "no"
+  pubkey_authentication: "yes"
+  x11_forwarding: "no"
+
+# настройки шаблона unattended-upgrades
+unattended_upgrades:
+  allowed_origins:
+    - "${distro_id}:${distro_codename}-security"
+  automatic_reboot: true
+  automatic_reboot_time: "03:00"
+  remove_unused_dependencies: true
+
+# настройки шаблона fail2ban
+fail2ban:
+  ignoreip: "127.0.0.1/8 ::1" # адреса, которые fail2ban не банит (через пробел)
+  bantime: "1h"
+  findtime: "10m"
+  maxretry: 5
+  backend: "systemd"
+  sshd:
+    enabled: true
+    filter: "sshd"

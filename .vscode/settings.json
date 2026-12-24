@@ -1,0 +1,34 @@
+{
+  "files.associations": {
+    "Ansible/**/*.yml": "ansible",
+    "Ansible/**/*.yaml": "ansible"
+  },
+  "ansible.ansible.path": "ansible",
+  "ansible.validation.enabled": true,
+  "ansible.validation.lint.enabled": true,
+  "ansible.validation.lint.path": "ansible-lint",
+  "ansible.validation.lint.autoFixOnSave": true,
+  "ansible.completion.enabled": true,
+  "ansible.completion.provideModuleOptionAliases": true,
+  "ansible.completion.provideRedirectModules": true,
+  "ansible.ansible.useFullyQualifiedCollectionNames": true,
+  "yaml.validate": true,
+  "yaml.completion": true,
+  "yaml.hover": true,
+  "yaml.format.enable": true,
+  "yaml.format.singleQuote": false,
+  "yaml.format.printWidth": 160,
+  "yaml.format.proseWrap": "preserve",
+  "yaml.format.trailingComma": true,
+  "[ansible]": {
+    "editor.defaultFormatter": "redhat.vscode-yaml",
+    "editor.formatOnSave": true,
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true
+  },
+  "[yaml]": {
+    "editor.defaultFormatter": "redhat.vscode-yaml",
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true
+  }
+}

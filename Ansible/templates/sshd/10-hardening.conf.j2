@@ -1,0 +1,6 @@
+Port {{ ssh_port }}
+PermitRootLogin {{ sshd_config.permit_root_login }}
+PasswordAuthentication {{ 'no' if disable_ssh_password_auth | bool else 'yes' }}
+KbdInteractiveAuthentication {{ sshd_config.kbd_interactive_authentication }}
+PubkeyAuthentication {{ sshd_config.pubkey_authentication }}
+X11Forwarding {{ sshd_config.x11_forwarding }}

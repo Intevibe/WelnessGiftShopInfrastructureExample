@@ -1,0 +1,11 @@
+[DEFAULT]
+ignoreip = {{ fail2ban.ignoreip }}
+bantime  = {{ fail2ban.bantime }}
+findtime = {{ fail2ban.findtime }}
+maxretry = {{ fail2ban.maxretry }}
+backend  = {{ fail2ban.backend }}
+
+[sshd]
+enabled  = {{ 'true' if fail2ban.sshd.enabled | bool else 'false' }}
+port     = {{ ssh_port }}
+filter   = {{ fail2ban.sshd.filter }}
