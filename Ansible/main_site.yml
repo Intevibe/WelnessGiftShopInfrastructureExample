@@ -50,14 +50,12 @@
     - name: Настройка k3s
       ansible.builtin.include_role:
         name: k3s_master # подключаем роль установки мастер-ноды k3s
-      when: k3s_master | bool # только если в переменных включён флаг k3s_master
       tags: ["k3s"]
 
     - name: Настройка ArgoCD
       ansible.builtin.include_role:
         name: argocd
       when:
-        - k3s_master | bool
         - install_argocd | bool
       tags: ["k3s", "argocd"]
 
