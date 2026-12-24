@@ -1,1 +1,25 @@
-# TODO: всё бл ту ду
+---
+- name: Установка UFW
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+
+- name: Проверка наличия ssh в разрешённых портах
+  ansible.builtin.assert:
+    that:
+      - (ssh_port | string) in (base_tcp_ports | map('string') | list)
+    fail_msg: "ssh_port ({{ ssh_port }}) отсутствует в base_tcp_ports. Включение UFW отмененою"
+
+- name: Открываем все порты из base_tcp_ports
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+  loop: "{{ base_tcp_ports }}"
+
+- name: Включаем UFW и блокируем все остальные входящие соединения
+  community.general.ufw:
+    state: enabled
+    default: deny
+    direction: incoming
