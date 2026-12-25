@@ -40,3 +40,13 @@
   vars:
     ansible_private_key_file: "{{ ssh_priv_key_path }}"
   register: ssh_auth_check
+
+- name: Установка корневых SSL-сертификатов
+  ansible.builtin.apt:
+    name: ca-certificates
+    state: present
+    update_cache: true
+
+- name: Обновление хранилища доверенных сертификатов
+  ansible.builtin.command: update-ca-certificates
+  changed_when: false

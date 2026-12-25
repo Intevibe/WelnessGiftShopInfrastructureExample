@@ -1,0 +1,68 @@
+---
+- name: Проверка наличия бинарника k3s
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s
+  register: k3s_master_bin
+
+- name: Получение текущей версии k3s # pipefail возращает ошибку даже если упала любая команда в цепочке( -o )
+  ansible.builtin.shell: |
+    set -o pipefail
+    k3s --version | awk 'NR==1 {print $3}'
+  args:
+    executable: /bin/bash
+  register: k3s_master_current_version
+  changed_when: false
+  when: k3s_master_bin.stat.exists
+
+- name: Определение необходимости установки/обновления
+  ansible.builtin.set_fact:
+    k3s_master_needs_install: >-
+      {{
+        (not k3s_master_bin.stat.exists)
+        or (
+          (k3s.upgrade | default(false) | bool)
+          and (k3s.version | default('') | length > 0)
+          and (k3s_master_current_version.stdout | default('') | trim) != k3s.version
+        )
+      }}
+
+- name: Установка curl для скачивания K3s
+  ansible.builtin.apt:
+    name: curl
+    state: present
+    update_cache: true
+  when: k3s_master_needs_install | bool
+
+- name: Скачивание скрипта установки K3s
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /tmp/k3s_install.sh
+    mode: "0755"
+  when: k3s_master_needs_install | bool
+
+- name: Формирование переменных окружения для установки K3s
+  ansible.builtin.set_fact:
+    k3s_master_install_env: >-
+      {{
+        {
+          'INSTALL_K3S_EXEC': (('server' if k3s.is_master | bool else 'agent')
+            ~ ((' --disable=' ~ (k3s.disable_components | join(','))) if (k3s.disable_components | default([]) | length > 0) else '')),
+          'INSTALL_K3S_VERSION': (k3s.version | default('')),
+        }
+        | combine(
+            ({'K3S_TOKEN': k3s.token} if (k3s.token | default('') | length > 0) else {})
+          )
+        | combine(
+            ({'K3S_URL': 'https://' ~ k3s.master_ip ~ ':6443'}
+              if (not (k3s.is_master | bool) and (k3s.master_ip | default('') | length > 0)) else {})
+          )
+      }}
+  when: k3s_master_needs_install | bool
+
+- name: Установка или обновление K3s ({{ 'server' if k3s.is_master | bool else 'agent' }})
+  ansible.builtin.command: /tmp/k3s_install.sh
+  environment: "{{ k3s_master_install_env }}"
+  changed_when: true
+  when: k3s_master_needs_install | bool
+  notify: Restart k3s
+# TODO: Добавить k3s обёртку для мастер ноды(headlamp и др) и разрешить в фаерфоле

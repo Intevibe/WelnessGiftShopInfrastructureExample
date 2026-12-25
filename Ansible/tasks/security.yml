@@ -93,6 +93,25 @@
       ansible.builtin.fail:
         msg: "Ошибка в конфиге fail2ban, выполнен откат."
 
+- name: Установка и настройка NTP
+  when: (ansible_facts['virtualization_type'] | default('')) not in ["docker", "container", "podman"]
+  block:
+    - name: Установка systemd-timesyncd
+      ansible.builtin.apt:
+        name: systemd-timesyncd
+        state: present
+        update_cache: true
+
+    - name: Включение синхронизации времени через NTP
+      ansible.builtin.systemd_service:
+        name: systemd-timesyncd
+        enabled: true
+        state: started
+
+    - name: Включение NTP
+      ansible.builtin.command: timedatectl set-ntp true
+      changed_when: false
+
 - name: Запустить или перезапустить fail2ban
   ansible.builtin.systemd:
     name: fail2ban
