@@ -1,0 +1,11 @@
+token: "{{ k3s.token }}"
+{% if k3s.is_master | bool %}
+{% if k3s.disable_components | length > 0 %}
+disable:
+{% for comp in k3s.disable_components %}
+  - {{ comp }}
+{% endfor %}
+{% endif %}
+{% else %}
+server: "https://{{ k3s.master_ip }}:6443"
+{% endif %}
