@@ -1,0 +1,14 @@
+{
+  "name": "headlamp",
+  "project": "default",
+  "namespace": "headlamp",
+  "source_type": "helm",
+  "repo_url": "https://kubernetes-sigs.github.io/headlamp/",
+  "chart": "headlamp",
+  "revision": "0.27.0",
+  "release_name": "headlamp",
+  "prune": true,
+  "self_heal": true,
+  "server_side_apply": false,
+  "values_yaml": "replicaCount: 1\nconfig:\n  inCluster: true\n"
+}
