@@ -57,6 +57,7 @@
         name: argocd
       when:
         - install_argocd | bool
+        - k3s.is_master | bool
       tags: ["k3s", "argocd"]
 
   handlers:

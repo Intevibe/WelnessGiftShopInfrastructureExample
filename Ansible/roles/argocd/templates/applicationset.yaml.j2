@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: "{{ argocd.appset_name }}"
+  namespace: "{{ argocd.namespace }}"
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: "{{ argocd.repo_url }}"
+        revision: "{{ argocd.revision }}"
+        files:
+          - path: "{{ argocd.files_pattern }}"
+  template:
+    metadata:
+      name: "{{ .name }}"
+      namespace: "{{ argocd.namespace }}"
+    spec:
+      project: "{{ .project | default('default') }}"
+      source:
+        repoURL: "{{ .repo_url }}"
+        targetRevision: "{{ .revision }}"
+        path: "{{ .path }}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{ .namespace }}"
+      syncPolicy:
+        automated:
+          prune: "{{ .prune }}"
+          selfHeal: "{{ .self_heal }}"
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true

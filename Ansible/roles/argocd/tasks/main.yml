@@ -1,0 +1,83 @@
+---
+- name: Проверка наличия kubeconfig K3s
+  ansible.builtin.stat:
+    path: "{{ argocd.kubeconfig }}"
+  register: argocd_k3s_kubeconfig
+
+- name: Создание namespace Argo CD
+  ansible.builtin.shell: |
+    set -o pipefail
+    k3s kubectl create namespace {{ argocd.namespace }} --dry-run=client -o yaml | k3s kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ argocd.kubeconfig }}"
+  changed_when: false
+  when: argocd_k3s_kubeconfig.stat.exists
+
+- name: Установка контроллера Argo CD при первом запуске
+  ansible.builtin.command:
+    cmd: "k3s kubectl apply -n {{ argocd.namespace }} --server-side --force-conflicts -f {{ argocd.install_url }}"
+  environment:
+    KUBECONFIG: "{{ argocd.kubeconfig }}"
+  changed_when: true
+  when: argocd_k3s_kubeconfig.stat.exists
+
+- name: Ожидание готовности argocd-server
+  ansible.builtin.command:
+    cmd: "k3s kubectl rollout status deployment/argocd-server -n {{ argocd.namespace }} --timeout=180s"
+  environment:
+    KUBECONFIG: "{{ argocd.kubeconfig }}"
+  changed_when: false
+  when: argocd_k3s_kubeconfig.stat.exists
+
+- name: Применение Secret deploy key (при включении)
+  when:
+    - argocd_k3s_kubeconfig.stat.exists
+    - argocd.deploy_key.enabled | bool
+
+  block:
+    - name: Проверка заполненности ключа
+      ansible.builtin.assert:
+        that:
+          - argocd.deploy_key.private_key | trim | length > 0
+        fail_msg: "Включён deploy_key.enabled, но private_key пустой"
+
+    - name: Рендер Secret deploy key
+      ansible.builtin.template:
+        src: repo-secret.yaml.j2
+        dest: /tmp/argocd-deploy-key.yaml
+        mode: "0600"
+      no_log: true
+
+    - name: Применение Secret deploy key в кластер
+      ansible.builtin.command:
+        cmd: "k3s kubectl apply -f /tmp/argocd-deploy-key.yaml"
+      environment:
+        KUBECONFIG: "{{ argocd.kubeconfig }}"
+      register: argocd_apply_deploy_key
+      changed_when: "'created' in argocd_apply_deploy_key.stdout or 'configured' in argocd_apply_deploy_key.stdout"
+      no_log: true
+
+  always:
+    - name: Удаление временного манифеста deploy key
+      ansible.builtin.file:
+        path: /tmp/argocd-deploy-key.yaml
+        state: absent
+
+- name: Рендер ApplicationSet
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: applicationset.yaml.j2, dest: /tmp/argocd-applicationset.yaml }
+  when: argocd_k3s_kubeconfig.stat.exists
+
+- name: Применение ApplicationSet
+  ansible.builtin.command:
+    cmd: "k3s kubectl apply -f /tmp/argocd-applicationset.yaml"
+  environment:
+    KUBECONFIG: "{{ argocd.kubeconfig }}"
+  changed_when: true
+  when: argocd_k3s_kubeconfig.stat.exists

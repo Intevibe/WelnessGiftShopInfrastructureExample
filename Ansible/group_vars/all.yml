@@ -56,3 +56,23 @@ k3s:
   version: ""
   upgrade: false
   disable_components: []
+
+# настройки шаблона argocd
+argocd:
+  namespace: argocd
+  install_url: "https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml"
+  kubeconfig: "/etc/rancher/k3s/k3s.yaml"
+  project_name: gitops-project
+  appset_name: gitops-appset
+  repo_url: "https://github.com/user/example.git"
+  revision: main
+  files_pattern: "ArgoCD/*/config.json"
+  allowed_namespaces:
+    - argocd
+    - wellness-shop
+  deploy_key:
+    enabled: false # включить только при переходе на приватный репо по SSH
+    secret_name: git-ops-shop-deploy-key
+    repo_url: "git@github.com:user/example.git"
+    private_key: "" # заготовка для будующего подключения valut
+    insecure_skip_host_key: false
