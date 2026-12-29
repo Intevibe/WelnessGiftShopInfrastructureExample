@@ -60,7 +60,20 @@ k3s:
 # настройки шаблона argocd
 argocd:
   namespace: argocd
-  install_url: "https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml"
+  helm_version: "v3.18.4"
+  helm_repo_url: "https://argoproj.github.io/argo-helm"
+  helm_chart: "argo-cd"
+  helm_chart_version: "10.20.14"
+  helm_release_name: "argocd"
+  helm_values:
+    server:
+      insecure: true
+    configs:
+      secret:
+        createSecret: false
+    notifications:
+      secret:
+        create: false
   kubeconfig: "/etc/rancher/k3s/k3s.yaml"
   project_name: gitops-project
   appset_name: gitops-appset

@@ -65,4 +65,8 @@
   changed_when: true
   when: k3s_master_needs_install | bool
   notify: Restart k3s
-# TODO: Добавить k3s обёртку для мастер ноды(headlamp и др) и разрешить в фаерфоле
+
+- name: Разрешаем транзитный трафик (FORWARD) для K3s
+  community.general.ufw:
+    default: allow
+    direction: routed
