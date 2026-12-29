@@ -12,39 +12,42 @@ spec:
         revision: "{{ argocd.revision }}"
         files:
           - path: "{{ argocd.files_pattern }}"
+  {% raw %}
+  # всё внутри raw предназначено для Go-шаблонов самого Argo CD
   template:
-{% raw %} # всё вне raw работает c ansible и он-же заменяет переменные, данные в raw же преднозначены для шаблонов argo cd
     metadata:
-      name: "{{ .name }}"
-      namespace: "{{ .namespace_argocd | default "argocd" }}"
+      name: '{{ .name }}'
+      namespace: '{{ index . "namespace_argocd" | default "argocd" }}'
     spec:
-      project: "{{ .project | default "default" }}"
+      project: '{{ index . "project" | default "default" }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{ .namespace }}'
+  templatePatch: |
+    spec:
       source:
-{{- if eq (index . "source_type" | default "git") "helm" }}
+        {{- if eq (index . "source_type" | default "git") "helm" }}
         repoURL: "{{ .repo_url }}"
         chart: "{{ .chart }}"
         targetRevision: "{{ .revision }}"
         helm:
-          releaseName: "{{ .release_name | default .name }}"
-{{- if index . "values_yaml" }}
+          releaseName: "{{ index . "release_name" | default .name }}"
+          {{- if index . "values_yaml" }}
           values: |
-{{ .values_yaml | indent 12 }}
-{{- end }}
-{{- else }}
+    {{ .values_yaml | indent 8 }}
+          {{- end }}
+        {{- else }}
         repoURL: "{{ .repo_url }}"
         targetRevision: "{{ .revision }}"
         path: "{{ .path }}"
-{{- end }}
-      destination:
-        server: https://kubernetes.default.svc
-        namespace: "{{ .namespace }}"
+        {{- end }}
       syncPolicy:
         automated:
-          prune: {{ .prune | default false }}
-          selfHeal: {{ .self_heal | default true }}
+          prune: {{ index . "prune" | default false }}
+          selfHeal: {{ index . "self_heal" | default true }}
         syncOptions:
           - CreateNamespace=true
-{{- if index . "server_side_apply" }}
+          {{- if index . "server_side_apply" }}
           - ServerSideApply=true
-{{- end }}
-{% endraw %}
+          {{- end }}
+  {% endraw %}

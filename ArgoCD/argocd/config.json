@@ -5,10 +5,10 @@
   "source_type": "helm",
   "repo_url": "https://argoproj.github.io/argo-helm",
   "chart": "argo-cd",
-  "revision": "7.7.12",
+  "revision": "10.20.14",
   "release_name": "argocd",
   "prune": false,
   "self_heal": true,
   "server_side_apply": true,
-  "values_yaml": "server:\n  insecure: true\n"
+  "values_yaml": "server:\n  insecure: true\nconfigs:\n  secret:\n    createSecret: false\nnotifications:\n  secret:\n    create: false\n"
 }

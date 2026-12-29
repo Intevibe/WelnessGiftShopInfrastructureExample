@@ -1,83 +1,304 @@
 ---
+- name: Применение отложенных изменений k3s перед настройкой Argo CD
+  ansible.builtin.meta: flush_handlers
+
 - name: Проверка наличия kubeconfig K3s
   ansible.builtin.stat:
     path: "{{ argocd.kubeconfig }}"
   register: argocd_k3s_kubeconfig
 
-- name: Создание namespace Argo CD
-  ansible.builtin.shell: |
-    set -o pipefail
-    k3s kubectl create namespace {{ argocd.namespace }} --dry-run=client -o yaml | k3s kubectl apply -f -
-  args:
-    executable: /bin/bash
-  environment:
-    KUBECONFIG: "{{ argocd.kubeconfig }}"
-  changed_when: false
+- name: Настройка Argo CD
   when: argocd_k3s_kubeconfig.stat.exists
-
-- name: Установка контроллера Argo CD при первом запуске
-  ansible.builtin.command:
-    cmd: "k3s kubectl apply -n {{ argocd.namespace }} --server-side --force-conflicts -f {{ argocd.install_url }}"
-  environment:
-    KUBECONFIG: "{{ argocd.kubeconfig }}"
-  changed_when: true
-  when: argocd_k3s_kubeconfig.stat.exists
-
-- name: Ожидание готовности argocd-server
-  ansible.builtin.command:
-    cmd: "k3s kubectl rollout status deployment/argocd-server -n {{ argocd.namespace }} --timeout=180s"
-  environment:
-    KUBECONFIG: "{{ argocd.kubeconfig }}"
-  changed_when: false
-  when: argocd_k3s_kubeconfig.stat.exists
-
-- name: Применение Secret deploy key (при включении)
-  when:
-    - argocd_k3s_kubeconfig.stat.exists
-    - argocd.deploy_key.enabled | bool
-
   block:
-    - name: Проверка заполненности ключа
-      ansible.builtin.assert:
-        that:
-          - argocd.deploy_key.private_key | trim | length > 0
-        fail_msg: "Включён deploy_key.enabled, но private_key пустой"
-
-    - name: Рендер Secret deploy key
-      ansible.builtin.template:
-        src: repo-secret.yaml.j2
-        dest: /tmp/argocd-deploy-key.yaml
-        mode: "0600"
-      no_log: true
-
-    - name: Применение Secret deploy key в кластер
-      ansible.builtin.command:
-        cmd: "k3s kubectl apply -f /tmp/argocd-deploy-key.yaml"
+    - name: Создание namespace Argo CD
+      ansible.builtin.shell: |
+        set -o pipefail
+        k3s kubectl create namespace {{ argocd.namespace }} --dry-run=client -o yaml | k3s kubectl apply -f -
+      args:
+        executable: /bin/bash
       environment:
         KUBECONFIG: "{{ argocd.kubeconfig }}"
-      register: argocd_apply_deploy_key
-      changed_when: "'created' in argocd_apply_deploy_key.stdout or 'configured' in argocd_apply_deploy_key.stdout"
+      changed_when: false
+
+    - name: Проверка наличия Helm
+      ansible.builtin.stat:
+        path: /usr/local/bin/helm
+      register: argocd_helm_bin
+
+    - name: Определение архитектуры для Helm
+      ansible.builtin.set_fact:
+        argocd_helm_arch: "{{ 'arm64' if ansible_facts['architecture'] in ['aarch64', 'arm64'] else 'amd64' }}"
+
+    - name: Установка Helm из архива
+      when: not argocd_helm_bin.stat.exists
+      block:
+        - name: Скачивание Helm
+          ansible.builtin.get_url:
+            url: "https://get.helm.sh/helm-{{ argocd.helm_version }}-linux-{{ argocd_helm_arch }}.tar.gz"
+            dest: "/tmp/helm-{{ argocd.helm_version }}-linux-{{ argocd_helm_arch }}.tar.gz"
+            mode: "0644"
+
+        - name: Распаковка Helm
+          ansible.builtin.unarchive:
+            src: "/tmp/helm-{{ argocd.helm_version }}-linux-{{ argocd_helm_arch }}.tar.gz"
+            dest: /tmp
+            remote_src: true
+            creates: "/tmp/linux-{{ argocd_helm_arch }}/helm"
+
+        - name: Установка Helm
+          ansible.builtin.copy:
+            src: "/tmp/linux-{{ argocd_helm_arch }}/helm"
+            dest: /usr/local/bin/helm
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0755"
+
+      always:
+        - name: Удаление временных файлов Helm
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "/tmp/helm-{{ argocd.helm_version }}-linux-{{ argocd_helm_arch }}.tar.gz"
+            - "/tmp/linux-{{ argocd_helm_arch }}"
+
+    - name: Проверка наличия Helm release Argo CD
+      ansible.builtin.command:
+        argv:
+          - helm
+          - list
+          - --namespace
+          - "{{ argocd.namespace }}"
+          - --filter
+          - "^{{ argocd.helm_release_name }}$"
+          - --all
+          - --output
+          - json
+          - --kubeconfig
+          - "{{ argocd.kubeconfig }}"
+      environment:
+        KUBECONFIG: "{{ argocd.kubeconfig }}"
+      register: argocd_helm_releases
+      changed_when: false
+
+    - name: Проверка состояния существующего Helm release Argo CD
+      ansible.builtin.assert:
+        that:
+          - (argocd_helm_releases.stdout | from_json | first).status == 'deployed'
+        fail_msg: >-
+          Helm release {{ argocd.helm_release_name }} найден в статусе
+          {{ (argocd_helm_releases.stdout | from_json | first).status }},
+          требуется ручная проверка перед повторным запуском.
+      when: (argocd_helm_releases.stdout | from_json) | length > 0
+
+    - name: Проверка наличия deployment argocd-server
+      ansible.builtin.command:
+        cmd: "k3s kubectl -n {{ argocd.namespace }} get deployment argocd-server"
+      environment:
+        KUBECONFIG: "{{ argocd.kubeconfig }}"
+      register: argocd_server_deployment
+      changed_when: false
+      failed_when: false
+
+    - name: Проверка отсутствия неуправляемого deployment argocd-server
+      ansible.builtin.assert:
+        that:
+          - (argocd_helm_releases.stdout | from_json) | length > 0
+        fail_msg: >-
+          В namespace {{ argocd.namespace }} найден deployment argocd-server,
+          но Helm release {{ argocd.helm_release_name }} отсутствует.
+          Helm-установка поверх неуправляемого deployment не выполняется.
+          Удалите старую установку Argo CD или перенесите её под Helm вручную.
+      when:
+        - (argocd_helm_releases.stdout | from_json) | length == 0
+        - argocd_server_deployment.rc == 0
+
+    - name: Установка Argo CD Helm-чартом при первичном bootstrap
+      when:
+        - (argocd_helm_releases.stdout | from_json) | length == 0
+        - argocd_server_deployment.rc != 0
+      block:
+        - name: Проверка наличия argocd-secret
+          ansible.builtin.command:
+            cmd: "k3s kubectl -n {{ argocd.namespace }} get secret argocd-secret"
+          environment:
+            KUBECONFIG: "{{ argocd.kubeconfig }}"
+          register: argocd_secret_exists
+          changed_when: false
+          failed_when: false
+
+        - name: Создание argocd-secret
+          ansible.builtin.command:
+            cmd: "k3s kubectl -n {{ argocd.namespace }} create secret generic argocd-secret"
+          environment:
+            KUBECONFIG: "{{ argocd.kubeconfig }}"
+          when: argocd_secret_exists.rc != 0
+          changed_when: true
+
+        - name: Проверка наличия argocd-notifications-secret
+          ansible.builtin.command:
+            cmd: "k3s kubectl -n {{ argocd.namespace }} get secret argocd-notifications-secret"
+          environment:
+            KUBECONFIG: "{{ argocd.kubeconfig }}"
+          register: argocd_notifications_secret_exists
+          changed_when: false
+          failed_when: false
+
+        - name: Создание argocd-notifications-secret
+          ansible.builtin.command:
+            cmd: "k3s kubectl -n {{ argocd.namespace }} create secret generic argocd-notifications-secret"
+          environment:
+            KUBECONFIG: "{{ argocd.kubeconfig }}"
+          when: argocd_notifications_secret_exists.rc != 0
+          changed_when: true
+
+        - name: Рендер values для Helm
+          ansible.builtin.copy:
+            content: "{{ argocd.helm_values | to_nice_yaml(indent=2) }}"
+            dest: /tmp/argocd-helm-values.yaml
+            mode: "0600"
+
+        - name: Установка и обновление Argo CD Helm-чартом
+          ansible.builtin.command:
+            argv:
+              - helm
+              - upgrade
+              - --install
+              - "{{ argocd.helm_release_name }}"
+              - "{{ argocd.helm_chart }}"
+              - --repo
+              - "{{ argocd.helm_repo_url }}"
+              - --version
+              - "{{ argocd.helm_chart_version }}"
+              - --namespace
+              - "{{ argocd.namespace }}"
+              - --create-namespace
+              - --values
+              - /tmp/argocd-helm-values.yaml
+              - --kubeconfig
+              - "{{ argocd.kubeconfig }}"
+              - --wait
+              - --timeout
+              - 10m
+          environment:
+            KUBECONFIG: "{{ argocd.kubeconfig }}"
+          changed_when: true
+
+      always:
+        - name: Удаление временного файла values Helm
+          ansible.builtin.file:
+            path: /tmp/argocd-helm-values.yaml
+            state: absent
+
+    - name: Ожидание готовности argocd-server
+      ansible.builtin.command:
+        cmd: "k3s kubectl rollout status deployment/argocd-server -n {{ argocd.namespace }} --timeout=300s"
+      environment:
+        KUBECONFIG: "{{ argocd.kubeconfig }}"
+      changed_when: false
+
+    - name: Ожидание инициализации argocd-secret
+      ansible.builtin.command:
+        cmd: >-
+          k3s kubectl -n {{ argocd.namespace }} get secret argocd-secret
+          -o jsonpath='{.data.admin\.password}{"\n"}{.data.server\.secretkey}{"\n"}{.data.tls\.crt}{"\n"}{.data.tls\.key}'
+      environment:
+        KUBECONFIG: "{{ argocd.kubeconfig }}"
+      register: argocd_secret_data
+      until: >-
+        argocd_secret_data.stdout_lines | length == 4 and
+        (argocd_secret_data.stdout_lines | select | list | length) == 4
+      retries: 60
+      delay: 5
+      changed_when: false
       no_log: true
 
-  always:
-    - name: Удаление временного манифеста deploy key
-      ansible.builtin.file:
-        path: /tmp/argocd-deploy-key.yaml
-        state: absent
+    - name: Применение Secret deploy key (при включении)
+      when: argocd.deploy_key.enabled | bool
+      block:
+        - name: Проверка заполненности ключа
+          ansible.builtin.assert:
+            that:
+              - argocd.deploy_key.private_key | trim | length > 0
+            fail_msg: "Включён deploy_key.enabled, но private_key пустой"
 
-- name: Рендер ApplicationSet
-  ansible.builtin.template:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
-    mode: "0644"
-  loop:
-    - { src: applicationset.yaml.j2, dest: /tmp/argocd-applicationset.yaml }
-  when: argocd_k3s_kubeconfig.stat.exists
+        - name: Рендер Secret deploy key
+          ansible.builtin.template:
+            src: repo-secret.yaml.j2
+            dest: /tmp/argocd-deploy-key.yaml
+            mode: "0600"
+          no_log: true
 
-- name: Применение ApplicationSet
-  ansible.builtin.command:
-    cmd: "k3s kubectl apply -f /tmp/argocd-applicationset.yaml"
-  environment:
-    KUBECONFIG: "{{ argocd.kubeconfig }}"
-  changed_when: true
-  when: argocd_k3s_kubeconfig.stat.exists
+        - name: Применение Secret deploy key в кластер
+          ansible.builtin.command:
+            cmd: "k3s kubectl apply -f /tmp/argocd-deploy-key.yaml"
+          environment:
+            KUBECONFIG: "{{ argocd.kubeconfig }}"
+          register: argocd_apply_deploy_key
+          changed_when: "'created' in argocd_apply_deploy_key.stdout or 'configured' in argocd_apply_deploy_key.stdout"
+          no_log: true
+
+      always:
+        - name: Удаление временного манифеста deploy key
+          ansible.builtin.file:
+            path: /tmp/argocd-deploy-key.yaml
+            state: absent
+
+    - name: Применение ApplicationSet
+      block:
+        - name: Рендер ApplicationSet
+          ansible.builtin.template:
+            src: "{{ item.src }}"
+            dest: "{{ item.dest }}"
+            mode: "0644"
+          loop:
+            - { src: applicationset.yaml.j2, dest: /tmp/argocd-applicationset.yaml }
+
+        - name: Применение ApplicationSet в кластер
+          ansible.builtin.command:
+            cmd: "k3s kubectl apply -f /tmp/argocd-applicationset.yaml"
+          environment:
+            KUBECONFIG: "{{ argocd.kubeconfig }}"
+          changed_when: true
+
+      always:
+        - name: Удаление временного манифеста ApplicationSet
+          ansible.builtin.file:
+            path: /tmp/argocd-applicationset.yaml
+            state: absent
+
+    - name: Ожидание успешной генерации ApplicationSet
+      ansible.builtin.command:
+        cmd: >-
+          k3s kubectl -n {{ argocd.namespace }} get applicationset {{ argocd.appset_name }}
+          -o jsonpath='{range .status.conditions[*]}{.type}={.status}{"\n"}{end}'
+      environment:
+        KUBECONFIG: "{{ argocd.kubeconfig }}"
+      register: argocd_appset_conditions
+      until: >-
+        'ErrorOccurred=False' in argocd_appset_conditions.stdout and
+        'ParametersGenerated=True' in argocd_appset_conditions.stdout and
+        'ResourcesUpToDate=True' in argocd_appset_conditions.stdout
+      retries: 60
+      delay: 5
+      changed_when: false
+
+    - name: Ожидание Synced/Healthy для всех Applications
+      ansible.builtin.shell: | # shell вызывает оболочку в отличие от comand, и если переменные подставляются из недоверенного источника может выполнить команду
+        set -o pipefail
+        apps="$(k3s kubectl -n {{ argocd.namespace }} get applications \
+          -o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status \
+          --no-headers)"
+        [ -n "$apps" ] || exit 1
+        printf '%s\n' "$apps"
+        printf '%s\n' "$apps" | awk '$2 != "Synced" || $3 != "Healthy" {exit 1}'
+      args:
+        executable: /bin/bash
+      environment:
+        KUBECONFIG: "{{ argocd.kubeconfig }}"
+      register: argocd_applications_health
+      until: argocd_applications_health.rc == 0
+      retries: 120
+      delay: 5
+      changed_when: false
