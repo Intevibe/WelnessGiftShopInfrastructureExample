@@ -31,6 +31,16 @@ spec:
         imagePullPolicy: IfNotPresent
         ports: 
         - containerPort: 5432 # нельзя открыть его через переменную окружения, поэтому хардкод
+        readinessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -h
+            - 127.0.0.1
+            - -p
+            - "5432"
+          initialDelaySeconds: 5
+          periodSeconds: 10
         env: 
         - name: POSTGRES_DB # Имя переменной окружения внутри контейнера(контейнеров может быть в поде несколько)
           valueFrom:

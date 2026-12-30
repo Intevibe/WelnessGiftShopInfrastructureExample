@@ -37,6 +37,11 @@ spec:
           ports: 
             - containerPort: 9000 # нельзя открыть его через переменную окружения, поэтому хардкод
             - containerPort: 9333
+          readinessProbe:
+            tcpSocket:
+              port: 9000
+            initialDelaySeconds: 5
+            periodSeconds: 10
           env: 
             - name: MINIO_ROOT_USER # Имя переменной окружения внутри контейнера(контейнеров может быть в поде несколько)
               valueFrom:
