@@ -2,7 +2,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: postgres-pvc
-  namespace: welness-shop
+  namespace: wellness-shop
 spec: 
   accessModes:
     - ReadWriteOnce
@@ -14,7 +14,7 @@ apiVersion: apps/v1 #указывается по документации. Ис�
 kind: Deployment
 metadata:
   name: postgres-db
-  namespace: welness-shop
+  namespace: wellness-shop
 spec:
   replicas: 1
   selector: 
@@ -66,7 +66,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: postgres-db #Имя по которому под видят другие поды
-  namespace: welness-shop
+  namespace: wellness-shop
 spec:
   selector:
     app: postgres-db

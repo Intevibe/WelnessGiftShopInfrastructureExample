@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: backend
-  namespace: welness-shop
+  namespace: wellness-shop
 spec:
   replicas: 1
   selector:
@@ -16,8 +16,8 @@ spec:
     spec:
       containers:
       - name: backend
-        image: wellness-shop-backend:latest
-        imagePullPolicy: Never
+        image: ghcr.io/intevibe/wellness-shop-backend:latest
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8080
         env:
@@ -82,7 +82,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: backend-service
-  namespace: welness-shop
+  namespace: wellness-shop
 spec:
   selector:
     app: backend
