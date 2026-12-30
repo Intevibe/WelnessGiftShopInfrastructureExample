@@ -1,0 +1,95 @@
+#Нужно будет добавить resinnesProbe, но это ещё не реализованно в беке(/health)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: welness-shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+      - name: backend
+        image: welness-shop-backend:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8080
+        env:
+        - name: DB_HOST
+          value: "postgres-db" #имя сервиса в кластере(указывал в конце файла postgres.yaml)
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_SSLMODE 
+          value: "disable"
+        - name: DB_NAME
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: POSTGRES_DB # те-же идентификаторы что и в манифесте бд
+        - name: DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: POSTGRES_USER
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: POSTGRES_PASSWORD
+        - name: MINIO_ENDPOINT
+          value: "minio-db:9000"
+        - name: MINIO_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: MINIO_ROOT_USER
+        - name: MINIO_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: MINIO_ROOT_PASSWORD
+        - name: MINIO_BUCKET_NAME
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: MINIO_BUCKET_NAME
+        - name: MINIO_USE_SSL
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: MINIO_USE_SSL
+        #readinessProbe: #как будет выглядать после добавления /health в бек
+        #  httpGet:
+        #    path: /health
+        #    port: 8080
+        #  initialDelaySeconds: 5
+        #  periodSeconds: 10
+        resources:
+          limits:
+            memory: "256Mi"
+            cpu: "300m"
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+  namespace: welness-shop
+spec:
+  selector:
+    app: backend
+  ports:
+    - name: api
+      protocol: TCP
+      port: 80               # Внутренний порт сервиса в кластере
+      targetPort: 8080       # Порт, который слушает бэкенд внутри контейнера
+      nodePort: 30088        # Фиксированный внешний порт на хосте (30000-32767)
+  type: NodePort

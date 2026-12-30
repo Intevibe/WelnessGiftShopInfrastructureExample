@@ -1,0 +1,12 @@
+{
+  "name": "wellness-gift-shop",
+  "project": "default",
+  "namespace": "wellness-shop",
+  "source_type": "git",
+  "repo_url": "https://github.com/Intevibe/WelnessGiftShopInfrastructureExample",
+  "revision": "main",
+  "path": "k8s",
+  "prune": true,
+  "self_heal": true,
+  "server_side_apply": false
+}

@@ -1,0 +1,83 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-pvc
+  namespace: welness-shop
+spec: 
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi # Используется двоичная система Gi, хотя похордит и десятичнвые  G
+---
+apiVersion: apps/v1 #указывается по документации. Исторически сложилось при разработке
+kind: Deployment
+metadata:
+  name: minio-db
+  namespace: welness-shop
+spec:
+  replicas: 1
+  selector: 
+    matchLabels: #фильтр по которому кубер определяет нужные поды
+      app: minio-db # Ищем по этой метке
+  template:
+    metadata:
+      labels:
+        app: minio-db #То же имя
+    spec:
+      containers:
+        - name: minio-db # - это начало списка т.к. containers это именно список
+          image: chrislusf/seaweedfs:latest #Задолбало возиться с MinIO
+          imagePullPolicy: IfNotPresent
+          args: #обычные аргументы командной строки при запуске
+            - server
+            - -dir=/data
+            - -s3
+            - -s3.port=9000
+          ports: 
+            - containerPort: 9000 # нельзя открыть его через переменную окружения, поэтому хардкод
+            - containerPort: 9333
+          env: 
+            - name: MINIO_ROOT_USER # Имя переменной окружения внутри контейнера(контейнеров может быть в поде несколько)
+              valueFrom:
+                secretKeyRef:
+                  name: welness-secrets # Идентификатор базы секретов
+                  key: MINIO_ROOT_USER # Ключ по которому мы ищем в базе секетов
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: welness-secrets
+                  key: MINIO_ROOT_PASSWORD
+          volumeMounts:
+            - mountPath: /data #Точка внутри контейнера куда мы монтируем диск
+              name: minio-storage #Имя диска который мы монтируем
+          resources:
+            limits: #максимум 
+              memory: "512Mi"
+              cpu: "500m" #500 милипроцессов это половина одного процессорного ядра
+            requests: # гарантированное значение при старте
+              memory: "255Mi"
+              cpu: "200m"
+      volumes:
+        - name: minio-storage # Имя которым мы называем выделенное хранилище(Имя диска)
+          persistentVolumeClaim:
+            claimName: minio-pvc # то хранилище что описывалось в начале файла
+---
+apiVersion: v1 
+kind: Service
+metadata:
+  name: minio-db
+  namespace: welness-shop
+spec:
+  selector:
+    app: minio-db
+  ports:
+    - name: api
+      protocol: TCP
+      port: 9000               # Внутренний порт сервиса в кластере
+      targetPort: 9000       # Порт, который слушает бэкенд внутри контейнера
+      nodePort: 30099        # Фиксированный внешний порт на хосте (30000-32767)
+    - name: master
+      port: 9333
+      targetPort: 9333
+  type: NodePort

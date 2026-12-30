@@ -77,7 +77,7 @@ argocd:
   kubeconfig: "/etc/rancher/k3s/k3s.yaml"
   project_name: gitops-project
   appset_name: gitops-appset
-  repo_url: "https://github.com/user/example.git"
+  repo_url: "https://github.com/Intevibe/WelnessGiftShopInfrastructureExample"
   revision: main
   files_pattern: "ArgoCD/*/config.json"
   allowed_namespaces:
