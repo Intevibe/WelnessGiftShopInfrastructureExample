@@ -1,0 +1,57 @@
+name: MinIO image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docker/minio/**"
+      - ".github/workflows/minio-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: intevibe/wellness-shop-minio
+  MINIO_RELEASE: RELEASE.2025-10-15T17-29-55Z
+  MINIO_COMMIT: 9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ env.MINIO_RELEASE }}
+            type=sha,prefix=sha-,format=short
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./docker/minio
+          file: ./docker/minio/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            MINIO_RELEASE=${{ env.MINIO_RELEASE }}
+            MINIO_COMMIT=${{ env.MINIO_COMMIT }}
+          cache-from: type=gha,scope=minio
+          cache-to: type=gha,scope=minio,mode=max
