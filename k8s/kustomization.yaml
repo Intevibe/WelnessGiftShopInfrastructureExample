@@ -12,4 +12,4 @@ images:
   newTag: sha-f489354
 - name: ghcr.io/intevibe/wellness-shop-backend
   newName: ghcr.io/intevibe/wellness-shop-backend
-  newTag: sha-example
+  newTag: sha-a71c651

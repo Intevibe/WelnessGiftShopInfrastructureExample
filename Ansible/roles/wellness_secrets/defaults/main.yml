@@ -1,0 +1,4 @@
+---
+wellness_secrets_namespace: wellness-shop
+wellness_secrets_name: welness-secrets # Историческое имя, на него ссылаются манифесты подов
+wellness_secrets_kubeconfig: /etc/rancher/k3s/k3s.yaml

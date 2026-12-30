@@ -83,6 +83,7 @@ argocd:
   allowed_namespaces:
     - argocd
     - wellness-shop
+  wait_for_synced_healthy: false # Ждать Synced/Healthy всех Applications; false — не задерживать Ansible
   deploy_key:
     enabled: false # включить только при переходе на приватный репо по SSH
     secret_name: git-ops-shop-deploy-key

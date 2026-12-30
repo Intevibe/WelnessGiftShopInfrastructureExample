@@ -52,6 +52,13 @@
         name: k3s # подключаем роль установки мастер-ноды k3s
       tags: ["k3s"]
 
+    - name: Настройка секретов wellness-shop
+      ansible.builtin.include_role:
+        name: wellness_secrets
+      when:
+        - k3s.is_master | bool
+      tags: ["k3s", "argocd", "secrets"] # секрет нужен приложению ArgoCD
+
     - name: Настройка ArgoCD
       ansible.builtin.include_role:
         name: argocd

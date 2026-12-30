@@ -1,0 +1,38 @@
+---
+- name: Проверка наличия данных секретов wellness-shop
+  ansible.builtin.assert:
+    that:
+      - vault_wellness_shop_secrets is defined
+      - vault_wellness_shop_secrets is mapping
+      - vault_wellness_shop_secrets | length > 0
+    fail_msg: >-
+      Не задана переменная vault_wellness_shop_secrets.
+      Проверьте group_vars/all/secrets.yml и пароль Ansible Vault.
+  no_log: true
+
+- name: Создание namespace {{ wellness_secrets_namespace }}
+  ansible.builtin.shell: |
+    set -o pipefail
+    k3s kubectl create namespace {{ wellness_secrets_namespace | quote }} --dry-run=client -o yaml \
+      | k3s kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ wellness_secrets_kubeconfig }}"
+  register: wellness_secrets_namespace_apply
+  changed_when: "'unchanged' not in wellness_secrets_namespace_apply.stdout"
+
+- name: Применение Secret {{ wellness_secrets_name }}
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - apply
+      - -f
+      - "-"
+    stdin: "{{ lookup('template', 'secret.yaml.j2') }}"
+  environment:
+    KUBECONFIG: "{{ wellness_secrets_kubeconfig }}"
+  register: wellness_secrets_apply
+  changed_when: "'unchanged' not in wellness_secrets_apply.stdout"
+  no_log: true

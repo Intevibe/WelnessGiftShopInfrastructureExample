@@ -302,3 +302,4 @@
       retries: 120
       delay: 5
       changed_when: false
+      when: argocd.wait_for_synced_healthy | default(true) | bool
