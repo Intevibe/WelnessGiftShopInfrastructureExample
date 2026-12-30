@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: backend
-        image: welness-shop-backend:latest
+        image: wellness-shop-backend:latest
         imagePullPolicy: Never
         ports:
         - containerPort: 8080
