@@ -78,6 +78,16 @@ spec:
             secretKeyRef:
               name: welness-secrets
               key: MINIO_USE_SSL
+        - name: MINIO_PUBLIC_ENDPOINT
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: MINIO_PUBLIC_ENDPOINT
+        - name: CORS_ALLOWED_ORIGINS
+          valueFrom:
+            secretKeyRef:
+              name: welness-secrets
+              key: CORS_ALLOWED_ORIGINS
         readinessProbe:
           httpGet:
             path: /health

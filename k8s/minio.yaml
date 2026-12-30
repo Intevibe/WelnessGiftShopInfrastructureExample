@@ -8,9 +8,9 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 1Gi
+      storage: 1Gi # Используется двоичная система Gi, хотя похордит и десятичнвые  G
 ---
-apiVersion: apps/v1
+apiVersion: apps/v1 #указывается по документации. Исторически сложилось при разработке
 kind: Deployment
 metadata:
   name: minio-db
@@ -18,12 +18,12 @@ metadata:
 spec:
   replicas: 1
   selector:
-    matchLabels:
-      app: minio-db
+    matchLabels: #фильтр по которому кубер определяет нужные поды
+      app: minio-db # Ищем по этой метке
   template:
     metadata:
       labels:
-        app: minio-db
+        app: minio-db #То же имя
     spec:
       securityContext:
         runAsNonRoot: true
@@ -32,10 +32,10 @@ spec:
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
       containers:
-        - name: minio-db
-          image: ghcr.io/intevibe/wellness-shop-minio:RELEASE.2025-10-15T17-29-55Z
+        - name: minio-db # - это начало списка т.к. containers это именно список
+          image: ghcr.io/intevibe/wellness-shop-minio:RELEASE.2025-10-15T17-29-55Z #Задолбало возиться с MinIO
           imagePullPolicy: IfNotPresent
-          args:
+          args: #обычные аргументы командной строки при запуске
             - server
             - /data
             - --address
@@ -44,7 +44,7 @@ spec:
             - ":9001"
           ports:
             - name: s3
-              containerPort: 9000
+              containerPort: 9000 # нельзя открыть его через переменную окружения, поэтому хардкод
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -53,11 +53,11 @@ spec:
           env:
             - name: MINIO_BROWSER
               value: "off"
-            - name: MINIO_ROOT_USER
+            - name: MINIO_ROOT_USER # Имя переменной окружения внутри контейнера(контейнеров может быть в поде несколько)
               valueFrom:
                 secretKeyRef:
-                  name: welness-secrets
-                  key: MINIO_ROOT_USER
+                  name: welness-secrets # Идентификатор базы секретов
+                  key: MINIO_ROOT_USER # Ключ по которому мы ищем в базе секетов
             - name: MINIO_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -76,19 +76,19 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 20
           volumeMounts:
-            - mountPath: /data
-              name: minio-storage
+            - mountPath: /data #Точка внутри контейнера куда мы монтируем диск
+              name: minio-storage #Имя диска который мы монтируем
           resources:
-            limits:
+            limits: #максимум 
               memory: "512Mi"
-              cpu: "500m"
-            requests:
+              cpu: "500m" #500 милипроцессов это половина одного процессорного ядра
+            requests: # гарантированное значение при старте
               memory: "255Mi"
               cpu: "200m"
       volumes:
-        - name: minio-storage
+        - name: minio-storage # Имя которым мы называем выделенное хранилище(Имя диска)
           persistentVolumeClaim:
-            claimName: minio-pvc
+            claimName: minio-pvc # то хранилище что описывалось в начале файла
 ---
 apiVersion: v1
 kind: Service
@@ -101,6 +101,7 @@ spec:
   ports:
     - name: s3
       protocol: TCP
-      port: 9000
-      targetPort: 9000
+      port: 9000               # Внутренний порт сервиса в кластере
+      targetPort: 9000       # Порт, который слушает бэкенд внутри контейнера
+      # nodePort: 30099        # Фиксированный внешний порт на хосте (30000-32767)
   type: ClusterIP
