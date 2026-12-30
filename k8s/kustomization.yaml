@@ -13,6 +13,3 @@ images:
 - name: ghcr.io/intevibe/wellness-shop-frontend
   newName: ghcr.io/intevibe/wellness-shop-frontend
   newTag: sha-f489354
-- name: ghcr.io/intevibe/wellness-shop-backend
-  newName: ghcr.io/intevibe/wellness-shop-backend
-  newTag: sha-a71c651
