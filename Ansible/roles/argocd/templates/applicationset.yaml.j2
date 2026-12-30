@@ -10,6 +10,7 @@ spec:
     - git:
         repoURL: "{{ argocd.repo_url }}"
         revision: "{{ argocd.revision }}"
+        pathParamPrefix: "fileParam"
         files:
           - path: "{{ argocd.files_pattern }}"
   {% raw %}
