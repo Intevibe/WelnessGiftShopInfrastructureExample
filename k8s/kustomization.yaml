@@ -9,7 +9,7 @@ resources:
 images:
 - name: ghcr.io/intevibe/wellness-shop-backend
   newName: ghcr.io/intevibe/wellness-shop-backend
-  newTag: sha-a71c651
+  newTag: sha-cc8a32a
 - name: ghcr.io/intevibe/wellness-shop-frontend
   newName: ghcr.io/intevibe/wellness-shop-frontend
   newTag: sha-cc8a32a
