@@ -73,7 +73,7 @@
         name: test_data
       when:
         - k3s.is_master | bool
-      tags: ["never", "test-data"]
+      tags: ["test-data"]
 
   handlers:
     - name: Reload sshd
