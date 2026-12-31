@@ -69,7 +69,7 @@
       tags: ["k3s", "argocd"]
 
     - name: Загрузка тестовых данных
-      ansible.builtin.include_role:
+      ansible.builtin.import_role:
         name: test_data
       when:
         - k3s.is_master | bool

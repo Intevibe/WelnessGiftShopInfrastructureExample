@@ -15,7 +15,7 @@
       Проверьте group_vars/all/secrets.yml и пароль Ansible Vault.
   no_log: true
 
-- name: Ожидание готовности deployment {{ item }}
+- name: Ожидание готовности deployment
   ansible.builtin.command:
     cmd: "k3s kubectl -n {{ test_data_namespace }} rollout status deployment/{{ item }} --timeout=15s"
   environment:
@@ -30,17 +30,10 @@
   delay: 5
   changed_when: false
 
-- name: Проверка наличия MinIO Client
-  ansible.builtin.stat:
-    path: "{{ test_data_mc_bin }}"
-  register: test_data_mc_stat
-
 - name: Установка MinIO Client
-  ansible.builtin.get_url:
-    url: "{{ test_data_mc_url }}"
-    dest: "{{ test_data_mc_bin }}"
-    mode: "0755"
-  when: not test_data_mc_stat.stat.exists
+  ansible.builtin.apt:
+    name: minio-client
+    state: present
 
 - name: Загрузка тестовых данных
   block:
@@ -63,6 +56,15 @@
         dest: "{{ test_data_work_dir }}/{{ test_data_images_archive }}"
         mode: "0600"
         force: true
+
+    - name: Создание каталогов для распаковки
+      ansible.builtin.file:
+        path: "{{ test_data_work_dir }}/{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - db
+        - images
 
     - name: Распаковка архива с данными БД
       ansible.builtin.unarchive:
