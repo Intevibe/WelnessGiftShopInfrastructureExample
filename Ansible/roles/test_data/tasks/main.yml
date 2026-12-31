@@ -1,0 +1,131 @@
+---
+- name: Проверка настроек тестовых данных
+  ansible.builtin.assert:
+    that:
+      - vault_wellness_shop_secrets is defined
+      - vault_wellness_shop_secrets is mapping
+      - "'POSTGRES_DB' in vault_wellness_shop_secrets"
+      - "'POSTGRES_USER' in vault_wellness_shop_secrets"
+      - "'POSTGRES_PASSWORD' in vault_wellness_shop_secrets"
+      - "'MINIO_ROOT_USER' in vault_wellness_shop_secrets"
+      - "'MINIO_ROOT_PASSWORD' in vault_wellness_shop_secrets"
+      - "'MINIO_BUCKET_NAME' in vault_wellness_shop_secrets"
+    fail_msg: >-
+      Не заданы необходимые секреты wellness-shop для загрузки тестовых данных.
+      Проверьте group_vars/all/secrets.yml и пароль Ansible Vault.
+  no_log: true
+
+- name: Ожидание готовности deployment {{ item }}
+  ansible.builtin.command:
+    cmd: "k3s kubectl -n {{ test_data_namespace }} rollout status deployment/{{ item }} --timeout=15s"
+  environment:
+    KUBECONFIG: "{{ test_data_kubeconfig }}"
+  loop:
+    - "{{ test_data_db_deployment }}"
+    - "{{ test_data_minio_service }}"
+    - backend
+  register: test_data_rollout
+  until: test_data_rollout.rc == 0
+  retries: 60
+  delay: 5
+  changed_when: false
+
+- name: Проверка наличия MinIO Client
+  ansible.builtin.stat:
+    path: "{{ test_data_mc_bin }}"
+  register: test_data_mc_stat
+
+- name: Установка MinIO Client
+  ansible.builtin.get_url:
+    url: "{{ test_data_mc_url }}"
+    dest: "{{ test_data_mc_bin }}"
+    mode: "0755"
+  when: not test_data_mc_stat.stat.exists
+
+- name: Загрузка тестовых данных
+  block:
+    - name: Создание временного каталога
+      ansible.builtin.file:
+        path: "{{ test_data_work_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Скачивание архива с данными БД
+      ansible.builtin.get_url:
+        url: "{{ test_data_repo_raw_url }}/{{ test_data_revision }}/test-data/{{ test_data_db_archive }}"
+        dest: "{{ test_data_work_dir }}/{{ test_data_db_archive }}"
+        mode: "0600"
+        force: true
+
+    - name: Скачивание архива с изображениями
+      ansible.builtin.get_url:
+        url: "{{ test_data_repo_raw_url }}/{{ test_data_revision }}/test-data/{{ test_data_images_archive }}"
+        dest: "{{ test_data_work_dir }}/{{ test_data_images_archive }}"
+        mode: "0600"
+        force: true
+
+    - name: Распаковка архива с данными БД
+      ansible.builtin.unarchive:
+        src: "{{ test_data_work_dir }}/{{ test_data_db_archive }}"
+        dest: "{{ test_data_work_dir }}/db"
+        remote_src: true
+
+    - name: Распаковка архива с изображениями
+      ansible.builtin.unarchive:
+        src: "{{ test_data_work_dir }}/{{ test_data_images_archive }}"
+        dest: "{{ test_data_work_dir }}/images"
+        remote_src: true
+
+    - name: Применение seed.sql в PostgreSQL
+      ansible.builtin.shell: |
+        set -o pipefail
+        k3s kubectl -n {{ test_data_namespace }} exec -i deployment/{{ test_data_db_deployment }} -- \
+          sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+          < "{{ test_data_work_dir }}/db/seed.sql"
+      args:
+        executable: /bin/bash
+      environment:
+        KUBECONFIG: "{{ test_data_kubeconfig }}"
+      changed_when: true
+
+    - name: Загрузка изображений в MinIO
+      ansible.builtin.shell: |
+        set -euo pipefail
+        export MC_CONFIG_DIR="{{ test_data_work_dir }}/mc"
+        mkdir -p "$MC_CONFIG_DIR"
+        pf_log="{{ test_data_work_dir }}/port-forward.log"
+        k3s kubectl -n {{ test_data_namespace }} port-forward svc/{{ test_data_minio_service }} \
+          {{ test_data_minio_forward_port }}:{{ test_data_minio_port }} >"$pf_log" 2>&1 &
+        pf_pid=$!
+        trap 'kill "$pf_pid" 2>/dev/null || true; wait "$pf_pid" 2>/dev/null || true' EXIT
+        ready=0
+        for i in $(seq 1 30); do
+          if (echo >/dev/tcp/127.0.0.1/{{ test_data_minio_forward_port }}) 2>/dev/null; then
+            ready=1
+            break
+          fi
+          sleep 1
+        done
+        if [ "$ready" != 1 ]; then
+          cat "$pf_log" >&2
+          exit 1
+        fi
+        "{{ test_data_mc_bin }}" alias set testdata "http://127.0.0.1:{{ test_data_minio_forward_port }}" \
+          "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
+        "{{ test_data_mc_bin }}" mb --ignore-existing "testdata/$MINIO_BUCKET_NAME" >/dev/null
+        "{{ test_data_mc_bin }}" mirror --overwrite "{{ test_data_work_dir }}/images" "testdata/$MINIO_BUCKET_NAME" >/dev/null
+      args:
+        executable: /bin/bash
+      environment:
+        KUBECONFIG: "{{ test_data_kubeconfig }}"
+        MINIO_ROOT_USER: "{{ vault_wellness_shop_secrets.MINIO_ROOT_USER }}"
+        MINIO_ROOT_PASSWORD: "{{ vault_wellness_shop_secrets.MINIO_ROOT_PASSWORD }}"
+        MINIO_BUCKET_NAME: "{{ vault_wellness_shop_secrets.MINIO_BUCKET_NAME }}"
+      no_log: true
+      changed_when: true
+
+  always:
+    - name: Удаление временных файлов тестовых данных
+      ansible.builtin.file:
+        path: "{{ test_data_work_dir }}"
+        state: absent

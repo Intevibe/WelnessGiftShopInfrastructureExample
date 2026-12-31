@@ -67,6 +67,13 @@
         - k3s.is_master | bool
       tags: ["k3s", "argocd"]
 
+    - name: Загрузка тестовых данных
+      ansible.builtin.include_role:
+        name: test_data
+      when:
+        - k3s.is_master | bool
+      tags: ["never", "test-data"]
+
   handlers:
     - name: Reload sshd
       ansible.builtin.systemd_service:

@@ -1,0 +1,18 @@
+---
+# Публичный репозиторий с архивами тестовых данных.
+# В репозитории ожидаются test-data/db.tar.gz и test-data/images.tar.gz.
+test_data_repo_raw_url: "https://raw.githubusercontent.com/Intevibe/WelnessGiftShopInfrastructureExample"
+test_data_revision: "main"
+test_data_db_archive: "db.tar.gz"
+test_data_images_archive: "images.tar.gz"
+
+test_data_work_dir: "/tmp/test-data"
+test_data_namespace: "wellness-shop"
+test_data_kubeconfig: "/etc/rancher/k3s/k3s.yaml"
+test_data_db_deployment: "postgres-db"
+test_data_minio_service: "minio-db"
+test_data_minio_port: 9000
+test_data_minio_forward_port: 19000
+test_data_mc_arch: "{{ 'arm64' if ansible_facts['architecture'] in ['aarch64', 'arm64'] else 'amd64' }}"
+test_data_mc_url: "https://dl.min.io/client/mc/release/linux-{{ test_data_mc_arch }}/mc"
+test_data_mc_bin: "/usr/local/bin/mc"
