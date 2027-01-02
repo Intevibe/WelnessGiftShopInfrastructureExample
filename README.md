@@ -1,74 +1,76 @@
-# Пример развёртывания WellnessGiftShopExample с использованием GitOps
+# Example deployment of WellnessGiftShopExample using GitOps
 
-Основной репозиторий приложения: [WelnessGiftShopExample](https://github.com/Intevibe/WelnessGiftShopExample).
+**English** | [Русский](README.ru.md)
 
-Настоящий репозиторий является примером развёртывания приложения WellnessGiftShopExample с использованием Ansible и GitOps (Argo CD). В ближайшее время реальный сайт будет развёрнут на основе похожей инфраструктуры на домене `<DOMAIN>`; API будет доступен по адресу `api.<DOMAIN>`, S3-хранилище — по адресу `s3.<DOMAIN>`. В примере домен заменён плейсхолдером.
+Main application repository: [WelnessGiftShopExample](https://github.com/Intevibe/WelnessGiftShopExample) ([README](https://github.com/Intevibe/WelnessGiftShopExample/blob/master/README.md)).
 
-## Развёртывание
+This repository is an example deployment of the WellnessGiftShopExample application using Ansible and GitOps (Argo CD). The real site will soon be deployed using a similar infrastructure on the `<DOMAIN>` domain; the API will be available at `api.<DOMAIN>`, and the S3 storage at `s3.<DOMAIN>`. In this example, the domain is replaced with a placeholder.
 
-Развёртывание разделено на два последовательных этапа: первичная настройка сервера и кластера выполняется Ansible, дальнейшая доставка приложений — Argo CD по модели GitOps.
+## Deployment
 
-### Этап 1. Ansible
+Deployment is split into two sequential stages: initial server and cluster setup is performed by Ansible, while further application delivery is handled by Argo CD following the GitOps model.
 
-Точка входа — `Ansible/main_site.yml`. Плейбук последовательно выполняет следующие действия:
+### Stage 1. Ansible
 
-1. Проверяет доступность сервера по SSH под административным пользователем.
-2. При первичной настройке подключается под `root`, создаёт административного пользователя с правами `sudo`, добавляет ему SSH-ключ и проверяет вход по ключу.
-3. Выполняет настройку сервера и кластера:
-   - `tasks/security.yml` — ограничение входа по SSH (запрет root и аутентификации по паролю), установка и настройка `unattended-upgrades`, `fail2ban`, синхронизации времени через NTP;
-   - `tasks/firewall.yml` — установка UFW, открытие портов `22`, `80`, `443`, запрет остальных входящих соединений;
-   - роль `k3s` — установка k3s в режиме `server` и разрешение транзитного трафика для подов;
-   - роль `wellness_secrets` — создание namespace `wellness-shop` и Secret `welness-secrets` из данных Ansible Vault;
-   - роль `argocd` — установка Helm, установка Argo CD Helm-чартом и создание ApplicationSet `gitops-appset`;
-   - роль `test_data` — загрузка демонстрационных данных в PostgreSQL и MinIO (при необходимости отключается или запускается отдельно по тегу `test-data`).
+The entry point is `Ansible/main_site.yml`. The playbook performs the following steps in sequence:
 
-Параметры вынесены в `Ansible/group_vars/all/main.yml`, секреты хранятся в зашифрованном файле `Ansible/group_vars/all/secrets.yml` (пароль административного пользователя, токен k3s, deploy key Argo CD и секреты приложения). Пример inventory приведён в `Ansible/inventory.ini.example`.
+1. Checks server availability over SSH as the administrative user.
+2. During initial setup, connects as `root`, creates an administrative user with `sudo` privileges, adds an SSH key to that user, and verifies key-based login.
+3. Configures the server and cluster:
+   - `tasks/security.yml` — restricts SSH login (disables root login and password authentication), installs and configures `unattended-upgrades`, `fail2ban`, and time synchronization via NTP;
+   - `tasks/firewall.yml` — installs UFW, opens ports `22`, `80`, and `443`, and blocks all other incoming connections;
+   - the `k3s` role — installs k3s in `server` mode and enables forwarding traffic for pods;
+   - the `wellness_secrets` role — creates the `wellness-shop` namespace and the `welness-secrets` Secret from Ansible Vault data;
+   - the `argocd` role — installs Helm, installs Argo CD via a Helm chart, and creates the `gitops-appset` ApplicationSet;
+   - the `test_data` role — loads demo data into PostgreSQL and MinIO (can be disabled if needed or run separately with the `test-data` tag).
 
-### Этап 2. Argo CD и формирование приложений из конфигураций
+Parameters are stored in `Ansible/group_vars/all/main.yml`, while secrets are kept in the encrypted file `Ansible/group_vars/all/secrets.yml` (administrative user password, k3s token, Argo CD deploy key, and application secrets). An example inventory is provided in `Ansible/inventory.ini.example`.
 
-После установки Argo CD роль `argocd` создаёт ApplicationSet `gitops-appset`. Он использует git-генератор: Argo CD читает из ветки `main` настоящего репозитория файлы по маске `ArgoCD/*/config.json` и на основе каждого файла формирует отдельный объект Application.
+### Stage 2. Argo CD and generating applications from configurations
 
-Файл конфигурации описывает приложение следующими полями:
+After Argo CD is installed, the `argocd` role creates the `gitops-appset` ApplicationSet. It uses a git generator: Argo CD reads files matching `ArgoCD/*/config.json` from the `main` branch of this repository and generates a separate Application object for each file.
 
-| Поле | Назначение |
+A configuration file describes an application with the following fields:
+
+| Field | Purpose |
 | --- | --- |
-| `name` | имя Application |
-| `project` | проект Argo CD |
-| `namespace` | целевой namespace |
-| `source_type` | тип источника: `git` или `helm` |
-| `repo_url`, `revision` | URL репозитория и ревизия |
-| `path` | путь к манифестам для git-источника |
-| `chart`, `release_name`, `values_yaml` | параметры Helm-чарта для helm-источника |
-| `prune`, `self_heal` | политика синхронизации |
-| `server_side_apply` | применение через Server-Side Apply |
+| `name` | Application name |
+| `project` | Argo CD project |
+| `namespace` | Target namespace |
+| `source_type` | Source type: `git` or `helm` |
+| `repo_url`, `revision` | Repository URL and revision |
+| `path` | Path to manifests for a git source |
+| `chart`, `release_name`, `values_yaml` | Helm chart parameters for a helm source |
+| `prune`, `self_heal` | Sync policy |
+| `server_side_apply` | Apply via Server-Side Apply |
 
-На основе этих полей шаблон ApplicationSet формирует спецификацию Application, включая `syncPolicy` и автоматическую синхронизацию. В результате в кластере создаются три приложения:
+Based on these fields, the ApplicationSet template generates the Application spec, including `syncPolicy` and automatic synchronization. As a result, three applications are created in the cluster:
 
-- `argocd` (`ArgoCD/argocd/config.json`) — сам Argo CD, Helm-источник;
-- `headlamp` (`ArgoCD/headlamp/config.json`) — Headlamp, Helm-источник;
-- `wellness-gift-shop` (`ArgoCD/welness-gift-shop/config.json`) — приложение магазина, git-источник, каталог `k8s/`.
+- `argocd` (`ArgoCD/argocd/config.json`) — Argo CD itself, Helm source;
+- `headlamp` (`ArgoCD/headlamp/config.json`) — Headlamp, Helm source;
+- `wellness-gift-shop` (`ArgoCD/welness-gift-shop/config.json`) — the shop application, git source, `k8s/` directory.
 
-Добавление нового сервиса сводится к созданию файла `ArgoCD/<имя>/config.json`; изменения в плейбуке при этом не требуются.
+Adding a new service only requires creating an `ArgoCD/<name>/config.json` file; no changes to the playbook are needed.
 
-Приложение магазина описано манифестами Kustomize в каталоге `k8s/`: namespace, PostgreSQL, MinIO, backend и frontend. Argo CD синхронизирует их в namespace `wellness-shop`, обеспечивая самовосстановление (`selfHeal`) и удаление лишних ресурсов (`prune`).
+The shop application is described by Kustomize manifests in the `k8s/` directory: namespace, PostgreSQL, MinIO, backend, and frontend. Argo CD syncs them into the `wellness-shop` namespace, providing self-healing (`selfHeal`) and pruning of extra resources (`prune`).
 
-Для доступа к приватному репозиторию в роли `argocd` предусмотрен deploy key (`argocd.deploy_key`); по умолчанию он отключён.
+To access the private repository, the `argocd` role provides a deploy key (`argocd.deploy_key`); it is disabled by default.
 
-### Сборка образов и обновление `kustomization.yaml`
+### Building images and updating `kustomization.yaml`
 
-Образы backend и frontend собираются в основном репозитории `WelnessGiftShopExample`. Сборка запускается в GitHub Actions (`.github/workflows/ci-cd.yml`) при push в ветку `master` с изменениями в каталогах `backend/**` или `frontend/**`, а также вручную через `workflow_dispatch`.
+Backend and frontend images are built in the main repository `WelnessGiftShopExample`. The build is triggered in GitHub Actions (`.github/workflows/ci-cd.yml`) on a push to the `master` branch with changes in the `backend/**` or `frontend/**` directories, as well as manually via `workflow_dispatch`.
 
-Пайплайн выполняет следующие шаги:
+The pipeline performs the following steps:
 
-1. `changes` определяет, какие сервисы изменились (`dorny/paths-filter`).
-2. `test` запускает проверки: для backend — `go vet ./...`, для frontend — `npm ci && npm run lint --if-present`.
-3. `promote` для каждого изменённого сервиса:
-   - собирает образ из `backend/Dockerfile` или `frontend/Dockerfile` (многоступенчатая сборка: Go-бинарник в `alpine` для backend; сборка Vite/Node и раздача статики через `nginx` с рантайм-конфигом для frontend) и публикует его в GHCR (`ghcr.io/intevibe/wellness-shop-backend`, `ghcr.io/intevibe/wellness-shop-frontend`) с тегом `sha-<7 символов GITHUB_SHA>` и кэшем GitHub Actions;
-   - клонирует инфраструктурный репозиторий по SSH, используя deploy key из секрета `GITOPS_SSH_KEY`;
-   - в каталоге `k8s` клонированного репозитория выполняет `kustomize edit set image ghcr.io/intevibe/wellness-shop-backend=ghcr.io/intevibe/wellness-shop-backend:sha-<short>` (или соответствующую команду для frontend);
-   - коммитит изменённый `k8s/kustomization.yaml` от имени `CI/CD[bot]` с сообщением `chore(shop): bump backend` или `chore(shop): bump frontend`, после чего делает `git pull --rebase origin main` и push в `main`.
+1. `changes` determines which services have changed (`dorny/paths-filter`).
+2. `test` runs checks: `go vet ./...` for the backend and `npm ci && npm run lint --if-present` for the frontend.
+3. `promote`, for each changed service:
+   - builds the image from `backend/Dockerfile` or `frontend/Dockerfile` (a multi-stage build: a Go binary in `alpine` for the backend; Vite/Node build and static file serving via `nginx` with runtime configuration for the frontend) and publishes it to GHCR (`ghcr.io/intevibe/wellness-shop-backend`, `ghcr.io/intevibe/wellness-shop-frontend`) with the `sha-<7 characters of GITHUB_SHA>` tag and GitHub Actions cache;
+   - clones the infrastructure repository over SSH using the deploy key from the `GITOPS_SSH_KEY` secret;
+   - in the `k8s` directory of the cloned repository, runs `kustomize edit set image ghcr.io/intevibe/wellness-shop-backend=ghcr.io/intevibe/wellness-shop-backend:sha-<short>` (or the corresponding command for the frontend);
+   - commits the modified `k8s/kustomization.yaml` as `CI/CD[bot]` with the message `chore(shop): bump backend` or `chore(shop): bump frontend`, then runs `git pull --rebase origin main` and pushes to `main`.
 
-Файл `k8s/kustomization.yaml` является точкой входа Kustomize для приложения магазина. В нём перечислены ресурсы (`namespace.yaml`, `postgres.yaml`, `minio.yaml`, `backend.yaml`, `frontend.yaml`) и задан блок `images`, который заменяет имена и теги образов в манифестах:
+The `k8s/kustomization.yaml` file is the Kustomize entry point for the shop application. It lists the resources (`namespace.yaml`, `postgres.yaml`, `minio.yaml`, `backend.yaml`, `frontend.yaml`) and defines an `images` block that overrides image names and tags in the manifests:
 
 ```yaml
 images:
@@ -80,95 +82,95 @@ images:
     newTag: sha-cc8a32a
 ```
 
-Команда `kustomize edit set image` изменяет только `newTag` соответствующего сервиса. Приложение `wellness-gift-shop` в Argo CD отслеживает ветку `main` инфраструктурного репозитория и путь `k8s` с автоматической синхронизацией (`selfHeal: true`, `prune: true`). После push пайплайна Argo CD получает новый коммит, рендерит манифесты через Kustomize с обновлённым тегом и применяет их к кластеру; Deployment выполняет rolling update и запускает поды с новым образом. Уникальный тег `sha-<short>` гарантирует загрузку нового образа, несмотря на `imagePullPolicy: IfNotPresent`.
+The `kustomize edit set image` command changes only the `newTag` of the corresponding service. The `wellness-gift-shop` application in Argo CD tracks the `main` branch of the infrastructure repository and the `k8s` path with automatic synchronization (`selfHeal: true`, `prune: true`). After the pipeline pushes, Argo CD receives the new commit, renders the manifests via Kustomize with the updated tag, and applies them to the cluster; the Deployment performs a rolling update and starts pods with the new image. The unique `sha-<short>` tag ensures the new image is pulled despite `imagePullPolicy: IfNotPresent`.
 
-Таким образом, цикл обновления выглядит так: изменение кода в `WelnessGiftShopExample` → сборка и публикация образа в GitHub Actions → обновление `k8s/kustomization.yaml` в инфраструктурном репозитории → синхронизация Argo CD → обновление Deployment в кластере.
+Thus, the update loop looks like this: a code change in `WelnessGiftShopExample` → image build and publication in GitHub Actions → update of `k8s/kustomization.yaml` in the infrastructure repository → Argo CD sync → Deployment update in the cluster.
 
-### Имитация трёх поддоменов тремя портами
+### Simulating three subdomains with three ports
 
-В реальной эксплуатации сайт, API и S3-хранилище должны быть доступны по отдельным поддоменам: `<DOMAIN>`, `api.<DOMAIN>` и `s3.<DOMAIN>` соответственно. В тестовом окружении Ingress не используется, поэтому роль трёх поддоменов выполняют три порта на адресе `LAN_IP`:
+In production, the site, API, and S3 storage must be available via separate subdomains: `<DOMAIN>`, `api.<DOMAIN>`, and `s3.<DOMAIN>`, respectively. The test environment does not use an Ingress, so three ports on the `LAN_IP` address play the role of the three subdomains:
 
-| Поддомен в реальной конфигурации | Тестовый порт | Сервис в кластере |
+| Subdomain in real configuration | Test port | Service in cluster |
 | --- | --- | --- |
 | `<DOMAIN>` | `30000` | `frontend-service` (`wellness-shop`) |
 | `api.<DOMAIN>` | `30088` | `backend-service` (`wellness-shop`) |
 | `s3.<DOMAIN>` | `30099` | `minio-db` (`wellness-shop`) |
 
-Соответствие адресов обеспечивается командой `make _configure-local`: она сравнивает значения `MINIO_PUBLIC_ENDPOINT`, `CORS_ALLOWED_ORIGINS` и `API_URL` в Secret `welness-secrets` с адресами `http://<LAN_IP>:30099`, `http://<LAN_IP>:30000` и `http://<LAN_IP>:30088`; при отличии Secret обновляется, а поды backend и frontend перезапускаются. Таким образом, тестовое окружение воспроизводит разделение на три поддомена без DNS и сертификатов.
+The address mapping is maintained by the `make _configure-local` command: it compares the values of `MINIO_PUBLIC_ENDPOINT`, `CORS_ALLOWED_ORIGINS`, and `API_URL` in the `welness-secrets` Secret with the addresses `http://<LAN_IP>:30099`, `http://<LAN_IP>:30000`, and `http://<LAN_IP>:30088`; if they differ, the Secret is updated, and the backend and frontend pods are restarted. This way, the test environment reproduces the three-subdomain split without DNS or certificates.
 
-Дополнительно в режиме `full-access` открываются порты `30080` (Argo CD) и `30081` (Headlamp). Трафик проходит по цепочке: `LAN_IP:порт` → `forward.py` → `kubectl port-forward` в контейнере → Service в k3s.
+Additionally, in `full-access` mode, ports `30080` (Argo CD) and `30081` (Headlamp) are opened. Traffic follows the chain: `LAN_IP:port` → `forward.py` → `kubectl port-forward` in the container → Service in k3s.
 
-## Архитектура кластера
+## Cluster architecture
 
-На одном сервере разворачивается single-node кластер k3s. В namespace `wellness-shop` работают:
+A single-node k3s cluster is deployed on one server. The `wellness-shop` namespace runs:
 
-- `frontend` — фронтенд приложения;
-- `backend` — API;
+- `frontend` — the application frontend;
+- `backend` — the API;
 - `postgres-db` — PostgreSQL 16;
-- `minio-db` — S3-совместимое хранилище MinIO.
+- `minio-db` — S3-compatible MinIO storage.
 
-Сервисы опубликованы внутри кластера как `ClusterIP`. PostgreSQL и MinIO используют PersistentVolumeClaim по 1 GiB на стандартном local-path storage k3s. Для контейнеров заданы readiness/liveness-пробы, requests и limits. Backend запускается после доступности PostgreSQL и MinIO благодаря init-контейнерам `wait-postgres` и `wait-minio`. Параметры подключения и учётные данные передаются через Secret `welness-secrets`.
+Services are exposed inside the cluster as `ClusterIP`. PostgreSQL and MinIO use 1 GiB PersistentVolumeClaims on the standard k3s local-path storage. Containers have readiness/liveness probes, requests, and limits. The backend starts after PostgreSQL and MinIO become available thanks to the `wait-postgres` and `wait-minio` init containers. Connection parameters and credentials are passed via the `welness-secrets` Secret.
 
-### Развёртывание на несколько нод
+### Multi-node deployment
 
-Инфраструктура поддерживает развёртывание на нескольких нодах. Пример inventory (`Ansible/inventory.ini.example`) содержит группы `[master]` и `[agents]`, объединённые в `[servers:children]`. Признак мастер-ноды (`k3s.is_master`) определяется по вхождению хоста в группу `[master]`, адрес мастер-ноды (`k3s.master_ip`) берётся из `ansible_host` первой ноды группы `[master]`, остальные ноды устанавливаются как агенты. Для однонодового inventory без группы `[master]` (например, `test-env/inventory.ini`) мастером считается первая нода группы `[servers]`.
+The infrastructure supports multi-node deployment. The example inventory (`Ansible/inventory.ini.example`) contains the `[master]` and `[agents]` groups combined into `[servers:children]`. The master-node flag (`k3s.is_master`) is determined by whether the host belongs to the `[master]` group, the master node address (`k3s.master_ip`) is taken from `ansible_host` of the first node in the `[master]` group, and the remaining nodes are installed as agents. For a single-node inventory without a `[master]` group (for example, `test-env/inventory.ini`), the first node in the `[servers]` group is considered the master.
 
-Роль устанавливает k3s в режиме `agent` с `K3S_URL=https://<master_ip>:6443` и `K3S_TOKEN=<token>`, а на мастер-ноде — в режиме `server`. Общий токен кластера хранится в Ansible Vault (`vault_k3s_token`).
+The role installs k3s in `agent` mode with `K3S_URL=https://<master_ip>:6443` and `K3S_TOKEN=<token>`, and in `server` mode on the master node. The shared cluster token is stored in Ansible Vault (`vault_k3s_token`).
 
-Роли `wellness_secrets`, `argocd` и `test_data` выполняются только на мастер-ноде, поэтому Argo CD, секреты и загрузка демонстрационных данных остаются в единственном экземпляре. Остальные ноды подключаются к кластеру как агенты и могут принимать рабочие нагрузки приложения.
+The `wellness_secrets`, `argocd`, and `test_data` roles run only on the master node, so Argo CD, secrets, and demo data loading remain in a single instance. The other nodes join the cluster as agents and can accept application workloads.
 
-Для развёртывания на несколько нод необходимо:
+To deploy on multiple nodes:
 
-- указать в inventory мастер-ноду в группе `[master]`, агентские ноды в `[agents]` и общий `vault_k3s_token` в `secrets.yml`;
-- открыть между нодами порты k3s (API `6443/tcp`, kubelet `10250/tcp`, VXLAN `8472/udp` и другие согласно документации k3s) — текущая роль открывает в UFW только базовые порты `22`, `80`, `443`;
-- учесть, что PVC на базе local-path привязаны к конкретной ноде: для переноса PostgreSQL и MinIO между нодами потребуется сетевой StorageClass, а для отказоустойчивости — репликация и увеличение числа реплик;
-- при необходимости исключить мастер-ноду из планирования приложения с помощью taint или задать `nodeSelector`/affinity для рабочих нагрузок.
+- specify the master node in the `[master]` group, the agent nodes in `[agents]`, and the shared `vault_k3s_token` in `secrets.yml`;
+- open k3s ports between the nodes (API `6443/tcp`, kubelet `10250/tcp`, VXLAN `8472/udp`, and others according to the k3s documentation) — the current role opens only the basic ports `22`, `80`, and `443` in UFW;
+- note that local-path PVCs are bound to a specific node: moving PostgreSQL and MinIO between nodes will require a network StorageClass, and fault tolerance will require replication and scaling the number of replicas;
+- if necessary, exclude the master node from application scheduling using a taint or set `nodeSelector`/affinity for workloads.
 
-В текущем примере multi-node конфигурация не проверялась: по умолчанию кластер разворачивается как single-node.
+In this example, the multi-node configuration has not been tested: the cluster is deployed as single-node by default.
 
-## Структура репозитория
+## Repository structure
 
-- `Ansible/` — плейбук, роли, переменные и секреты Ansible Vault.
-- `ArgoCD/` — JSON-конфигурации приложений для ApplicationSet.
-- `k8s/` — Kustomize-манифесты приложения (`kustomization.yaml` и ресурсы).
-- `docker/minio/` — Dockerfile собственного образа MinIO.
-- `test-env/` — тестовое окружение ([README](test-env/README.md)).
-- `test-data/` — демонстрационные данные.
-- `.devcontainer/`, `.vscode/`, `.github/` — среда разработки и CI.
+- `Ansible/` — playbook, roles, variables, and Ansible Vault secrets.
+- `ArgoCD/` — JSON application configurations for the ApplicationSet.
+- `k8s/` — Kustomize manifests for the application (`kustomization.yaml` and resources).
+- `docker/minio/` — Dockerfile for the custom MinIO image.
+- `test-env/` — test environment ([README](test-env/README.md)).
+- `test-data/` — demo data.
+- `.devcontainer/`, `.vscode/`, `.github/` — development environment and CI.
 
-## Тестовое окружение
+## Test environment
 
-Тестовое окружение описано в [test-env/README.md](test-env/README.md). Оно поднимает привилегированный контейнер `debian-test` (Debian 13 с systemd), разворачивает в нём k3s, Argo CD, Headlamp и приложение и публикует сервисы в локальной сети. Запускать его следует только на тестовой машине или VM.
+The test environment is described in [test-env/README.md](test-env/README.md). It starts a privileged `debian-test` container (Debian 13 with systemd), deploys k3s, Argo CD, Headlamp, and the application inside it, and publishes the services on the local network. It should only be run on a test machine or VM.
 
 ```bash
 cd test-env
-make full          # развернуть окружение и загрузить демонстрационные данные
-make full-access   # то же + Argo CD и Headlamp с выводом пароля и токена
-make seed          # загрузить демонстрационные данные в уже развёрнутый кластер
-make clean         # остановить и удалить окружение
+make full          # deploy the environment and load demo data
+make full-access   # same + Argo CD and Headlamp with password and token output
+make seed          # load demo data into an already deployed cluster
+make clean         # stop and remove the environment
 ```
 
-## Демонстрационные учётные данные
+## Demo credentials
 
-Значения являются демонстрационными и подлежат замене в реальном окружении.
+These values are for demonstration purposes and must be replaced in a real environment.
 
-| Назначение | Значение |
+| Purpose | Value |
 | --- | --- |
-| Пароль Ansible Vault | `passwordExample` |
-| Токен k3s | `k3s_token_example` |
-| PostgreSQL: база / пользователь / пароль | `PostgresDbExample` / `PostgresUserExample` / `PostgresPasswordExample` |
-| MinIO: пользователь / пароль / бакет | `MinioRootUserExample` / `MinioRootPasswordExample` / `images` |
+| Ansible Vault password | `passwordExample` |
+| k3s token | `k3s_token_example` |
+| PostgreSQL: database / user / password | `PostgresDbExample` / `PostgresUserExample` / `PostgresPasswordExample` |
+| MinIO: user / password / bucket | `MinioRootUserExample` / `MinioRootPasswordExample` / `images` |
 | S3 / CORS / API | `https://s3.<DOMAIN>` / `https://<DOMAIN>` / `https://api.<DOMAIN>` |
-| Административный SSH-пользователь / ключ | `admin_user_example` / `test-env/.ssh/id_test_ansible` |
+| Administrative SSH user / key | `admin_user_example` / `test-env/.ssh/id_test_ansible` |
 
-Пароль Vault по умолчанию задан в `test-env/Makefile` (`VAULT_PASSWORD ?= passwordExample`). Пароль Argo CD (`admin`) и токен Headlamp выдаются динамически:
+The default Vault password is set in `test-env/Makefile` (`VAULT_PASSWORD ?= passwordExample`). The Argo CD password (`admin`) and the Headlamp token are generated dynamically:
 
 ```bash
 k3s kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
 k3s kubectl -n headlamp create token headlamp --duration=24h
 ```
 
-## Основные команды
+## Main commands
 
 ```bash
 ansible-vault view --ask-vault-pass Ansible/group_vars/all/secrets.yml
@@ -177,4 +179,4 @@ cp inventory.ini.example inventory.ini
 ansible-playbook -i inventory.ini main_site.yml --ask-vault-pass
 ```
 
-Повторный запуск плейбука идемпотентен; для уже развёрнутого кластера можно запускать отдельные теги, например `--tags test-data`.
+Re-running the playbook is idempotent; for an already deployed cluster, individual tags can be run, for example `--tags test-data`.
