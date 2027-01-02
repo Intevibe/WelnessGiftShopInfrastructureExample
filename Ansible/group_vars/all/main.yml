@@ -3,7 +3,7 @@
 
 # настройки пользователя и ssh
 admin_user: admin_user_example
-admin_password_hash: admin_password_HASH_example
+admin_password_hash: "{{ vault_admin_password_hash }}"
 
 ssh_pub_key_path: "~/.ssh/id_test_ansible.pub" # путь к ключу который будет добавлен на сервер.
 ssh_priv_key_path: "~/.ssh/id_test_ansible" # путь ssh ключу, который будет использован для проверки
@@ -49,10 +49,12 @@ fail2ban:
     filter: "sshd"
 
 # настройки шаблона k3s
+# Мастер-нода определяется по группе [master] в inventory, остальные ноды — агенты.
+# Для однонодового inventory без группы [master] мастером считается первая нода группы [servers].
 k3s:
-  is_master: true # Сделать ноду мастер-нодой при установке
-  master_ip: ""
-  token: ""
+  is_master: "{{ inventory_hostname in (groups['master'] if 'master' in groups else groups['servers']) }}"
+  master_ip: "{{ hostvars[(groups['master'] if 'master' in groups else groups['servers'])[0]].ansible_host | default('') }}"
+  token: "{{ vault_k3s_token }}"
   version: ""
   upgrade: false
   disable_components: []
@@ -88,5 +90,5 @@ argocd:
     enabled: false # включить только при переходе на приватный репо по SSH
     secret_name: git-ops-shop-deploy-key
     repo_url: "git@github.com:user/example.git"
-    private_key: "" # заготовка для будующего подключения valut
+    private_key: "{{ vault_argocd_deploy_key_private_key }}"
     insecure_skip_host_key: false

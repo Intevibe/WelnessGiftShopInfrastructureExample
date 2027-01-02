@@ -1,2 +1,13 @@
-[servers]
-node-1 ansible_host=x.x.x.x ansible_user=root
+# Мастер-нода k3s: на ней выполняются Argo CD, создание секретов и загрузка тестовых данных.
+[master]
+master-1 ansible_host=<MASTER_IP> ansible_user=root
+
+# Агентские ноды k3s: подключаются к мастер-ноде и принимают рабочие нагрузки.
+[agents]
+agent-1 ansible_host=<AGENT_1_IP> ansible_user=root
+agent-2 ansible_host=<AGENT_2_IP> ansible_user=root
+
+# Все ноды кластера — цель плейбука main_site.yml.
+[servers:children]
+master
+agents

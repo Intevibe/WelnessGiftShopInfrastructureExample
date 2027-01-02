@@ -1,0 +1,35 @@
+services:
+  debian-test:
+    build: .
+    image: ansible-test-debian:13
+    container_name: debian-test
+    hostname: node-1
+    privileged: true
+    cgroup: host
+    security_opt:
+      - apparmor=unconfined
+      - label=disable
+    volumes:
+      # Интерфейс cgroup ядра (не диск хоста) — нужен systemd для сервисов и таймеров.
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      # Модули ядра хоста (read-only) — нужны k3s/ufw и другим сетевым штукам.
+      - /lib/modules:/lib/modules:ro
+      # Публичный ключ, который entrypoint положит в /root/.ssh/authorized_keys.
+      - ${SSH_KEY_FILE:-/dev/null}:/run/test-env/authorized_key:ro
+      # Ключи sshd хоста, чтобы known_hosts переживал пересоздание контейнера.
+      - ssh-host-keys:/etc/ssh/host_keys
+      # Данные k3s на volume хоста: overlayfs контейнера не поддерживает
+      # вложенный overlay для containerd, а обычная ФС хоста — поддерживает.
+      - k3s-data:/var/lib/rancher
+    tmpfs:
+      - /run
+      - /run/lock
+    ports:
+      - "127.0.0.1:2222:22"
+    environment:
+      ROOT_PASSWORD: ${ROOT_PASSWORD:-}
+    stop_signal: SIGRTMIN+3
+
+volumes:
+  ssh-host-keys:
+  k3s-data:
