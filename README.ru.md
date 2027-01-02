@@ -180,3 +180,7 @@ ansible-playbook -i inventory.ini main_site.yml --ask-vault-pass
 ```
 
 Повторный запуск плейбука идемпотентен; для уже развёрнутого кластера можно запускать отдельные теги, например `--tags test-data`.
+
+## Лицензия
+
+Проект распространяется по лицензии Apache License 2.0. Подробнее см. [LICENSE](LICENSE).

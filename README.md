@@ -180,3 +180,7 @@ ansible-playbook -i inventory.ini main_site.yml --ask-vault-pass
 ```
 
 Re-running the playbook is idempotent; for an already deployed cluster, individual tags can be run, for example `--tags test-data`.
+
+## License
+
+This project is licensed under the Apache License 2.0. See [LICENSE](LICENSE) for details.
